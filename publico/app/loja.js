@@ -65,8 +65,6 @@ export class Loja {
   #cancelarRetorno = null;
   /** @type {(() => void) | null} */
   #cancelarRascunho = null;
-  /** O último rascunho que saiu daqui nesta conexão. @type {string | null} */
-  #enviado = null;
 
   /**
    * @param {object} o
@@ -132,7 +130,6 @@ export class Loja {
     const { texto } = this.jogo.rascunho;
     if (texto.trim() === '') return;
     this.#largarRascunho();
-    this.#enviado = texto;
     this.enviar({ tipo: 'terminar', texto });
     this.#mudarRascunho({ pronta: true });
   }
@@ -143,7 +140,6 @@ export class Loja {
     const novo = aplicarSugestao(rascunho.texto, palavra);
     if (novo === null || saldo < 1) return;
     this.#largarRascunho();
-    this.#enviado = novo;
     this.enviar({ tipo: 'sugestao', texto: rascunho.texto, palavra });
     this.#mudar({
       ...this.jogo,
@@ -155,10 +151,7 @@ export class Loja {
   #agendarRascunho() {
     this.#cancelarRascunho ??= this.#relogio.depois(ATRASO_RASCUNHO, () => {
       this.#cancelarRascunho = null;
-      const { texto } = this.jogo.rascunho;
-      if (texto === this.#enviado) return;
-      this.#enviado = texto;
-      this.enviar({ tipo: 'rascunho', texto });
+      this.enviar({ tipo: 'rascunho', texto: this.jogo.rascunho.texto });
     });
   }
 
@@ -180,7 +173,6 @@ export class Loja {
     this.#cancelarRetorno = null;
     this.#canal?.fechar();
     this.#primeira = primeira;
-    this.#enviado = null;
     this.rede = rede;
     /** Os avisos de um canal que já foi trocado são ignorados. @type {Canal} */
     const canal = this.#abrirCanal({
@@ -229,9 +221,7 @@ export class Loja {
     if (msg.tipo !== 'sala' && msg.tipo !== 'corrigir') return;
     // O texto da tela ficou à frente do que o servidor tem: manda de novo.
     const dele = msg.tipo === 'sala' ? msg.partida?.rascunho?.texto : msg.texto;
-    if (dele === undefined || dele === this.jogo.rascunho.texto) return;
-    if (msg.tipo === 'corrigir') this.#enviado = dele;
-    this.#agendarRascunho();
+    if (dele !== undefined && dele !== this.jogo.rascunho.texto) this.#agendarRascunho();
   }
 
   /** @param {number} codigo */

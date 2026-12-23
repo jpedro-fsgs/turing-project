@@ -1,6 +1,6 @@
 // @ts-check
 import { html, useRef, useState } from '../../vendor/preact.js';
-import { Alerta, Avatar, contar, indice } from '../componentes/basicos.js';
+import { Alerta, Avatar, contar, indice, usarFocoInicial } from '../componentes/basicos.js';
 
 /**
  * @typedef {import('../../../jogo/tipos.js').Fim} Fim
@@ -19,10 +19,11 @@ export function TelaFim({ loja, voltarASala }) {
   const partida = /** @type {VistaPartida} */ (loja.jogo.partida);
   const fim = /** @type {Fim} */ (partida.fim);
   const comando = sala.eu === sala.anfitriao;
+  const titulo = usarFocoInicial();
   return html`<main class="av-app__principal">
       <div class="fim">
         <header>
-          <h1 class="titulo-pagina">${veredito(fim)}</h1>
+          <h1 ref=${titulo} tabindex="-1" class="titulo-pagina">${veredito(fim)}</h1>
           <p class="apoio">${resumo(fim)}</p>
         </header>
         <${Placar} fim=${fim} />
@@ -31,7 +32,7 @@ export function TelaFim({ loja, voltarASala }) {
         <${Tokens} fim=${fim} />
       </div>
     </main>
-    <div class="painel">
+    <section class="painel" aria-label="Próxima partida">
       ${erro && html`<${Alerta} tipo="perigo">${erro.mensagem}<//>`}
       <div class="painel__linha painel__linha--fim">
         <button
@@ -50,7 +51,7 @@ export function TelaFim({ loja, voltarASala }) {
           Jogar de novo
         </button>`}
       </div>
-    </div>`;
+    </section>`;
 }
 
 /** @param {Fim} fim */

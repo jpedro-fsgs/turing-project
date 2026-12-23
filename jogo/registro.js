@@ -14,7 +14,7 @@
  * @typedef {import('./tipos.js').Trecho} Trecho
  */
 
-export const VERSAO_REGISTRO = 1;
+const VERSAO_REGISTRO = 1;
 
 /** @param {readonly Pick<Participante, 'id' | 'tipo'>[]} participantes */
 function criarPseudonimos(participantes) {

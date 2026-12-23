@@ -10,7 +10,7 @@ import { Avatar } from './basicos.js';
  */
 
 /** O texto de uma mensagem, com os nomes que quem olha enxerga. @param {{ trechos: readonly TrechoVisto[] }} props */
-export function Trechos({ trechos }) {
+function Trechos({ trechos }) {
   return trechos.map((t, i) =>
     'texto' in t
       ? t.texto
@@ -58,7 +58,7 @@ export function Conversa({ partida }) {
         class="fala"
         aria-label="Fala ${i + 1}"
       >
-        ${partida.config.falas > 1 && html`<h3 class="fala__numero">Fala ${i + 1}</h3>`}
+        ${partida.config.falas > 1 && html`<h2 class="fala__numero">Fala ${i + 1}</h2>`}
         <ul>
           ${fala.map(
             (m) => html`<li key=${m.autor} class="mensagem ${m.autor === 'voce' ? 'mensagem--voce' : ''}">

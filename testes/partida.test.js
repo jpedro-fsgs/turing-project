@@ -71,6 +71,22 @@ test('quando todos os humanos terminam o stream começa antes', async () => {
   assert.equal(m.relogio.agora() - inicio, TEMPOS.adiantar);
 });
 
+test('quem é alcançado por último ainda vê, na leitura, que foi cortado', async () => {
+  const m = montar();
+  m.partida.iniciar();
+  await fase(m, 'escrita');
+  const texto = 'esta é de longe a mensagem mais comprida da rodada inteira e nunca termin';
+  m.partida.escrever('a', texto);
+  await fase(m, 'leitura');
+  const { rascunho } = m.partida.vistaDe('a');
+  assert.deepEqual([rascunho.texto, rascunho.cortada], [texto, true]);
+  assert.equal(m.partida.escrever('a', `${texto}ou`), false);
+  await fase(m, 'escrita');
+  assert.equal(m.partida.vistaDe('a').rascunho.texto, '');
+  await fase(m, 'votacao');
+  assert.equal(m.partida.vistaDe('a').rascunho, null);
+});
+
 test('editar depois de terminar segura o adiantamento', async () => {
   const m = montar();
   m.partida.iniciar();

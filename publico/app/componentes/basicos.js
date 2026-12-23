@@ -102,7 +102,7 @@ export function Horizonte({ inicio, fim, deslocamento }) {
 }
 
 /** Segundos que faltam para um prazo. @param {Omit<Prazo, 'inicio'>} props */
-export function usarSegundos({ fim, deslocamento }) {
+function usarSegundos({ fim, deslocamento }) {
   const [agora, setAgora] = useState(() => Date.now());
   useEffect(() => {
     setAgora(Date.now());
@@ -161,3 +161,15 @@ export const contar = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 
 /** 01, 02, 03. @param {number} n */
 export const indice = (n) => String(n).padStart(2, '0');
+
+/**
+ * Leva o foco ao título de uma tela que acabou de abrir. O botão que trouxe até
+ * ela sumiu, e sem isso o leitor de tela recomeçaria do topo da página.
+ */
+export function usarFocoInicial() {
+  const titulo = useRef(/** @type {HTMLElement | null} */ (null));
+  useEffect(() => {
+    if (!document.querySelector('dialog[open]')) titulo.current?.focus({ preventScroll: true });
+  }, []);
+  return titulo;
+}

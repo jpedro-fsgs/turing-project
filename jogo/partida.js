@@ -753,9 +753,14 @@ export class Partida {
       });
   }
 
-  /** O próprio rascunho, com o quanto dele já saiu. @param {IdJogador} id */
+  /**
+   * O próprio rascunho, com o quanto dele já saiu. Fica à vista durante a
+   * leitura: quem é alcançado por último também precisa saber que foi cortado.
+   * @param {IdJogador} id
+   */
   rascunhoDe(id) {
-    const fala = this.#falaAberta(id);
+    if (!['escrita', 'stream', 'leitura'].includes(this.fase)) return null;
+    const fala = this.#rodada.falas.at(-1)?.get(id);
     if (!fala) return null;
     const { texto, publicado, marcas, pronta, cortada, encerrada } = fala;
     return { texto, publicado, marcas, pronta, cortada, encerrada };

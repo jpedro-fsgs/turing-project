@@ -28,10 +28,9 @@ export function BotaoTema({ tema, trocarTema }) {
  * @param {string} props.sair o que o botão de sair diz
  * @param {string} [props.aviso] se sair custa algo, o que se perde
  * @param {Filho} [props.lateral] o que a barra mostra antes da ajuda
- * @param {Filho} [props.painel] o que fica preso embaixo, ao alcance do polegar
  * @param {Filho} props.children
  */
-export function Moldura({ loja, tema, trocarTema, sair, aviso, lateral, painel, children }) {
+export function Moldura({ loja, tema, trocarTema, sair, aviso, lateral, children }) {
   const [aberta, setAberta] = useState(false);
   const [saindo, setSaindo] = useState(false);
   const botao = useRef(/** @type {HTMLButtonElement | null} */ (null));
@@ -46,8 +45,15 @@ export function Moldura({ loja, tema, trocarTema, sair, aviso, lateral, painel, 
     if (!aberta) return;
     barra.current?.focus();
     const aoTeclar = (/** @type {KeyboardEvent} */ e) => e.key === 'Escape' && fechar();
+    // Numa tela larga a barra fica sempre à vista e não há gaveta para fechar.
+    const larga = matchMedia('(min-width: 768px)');
+    const aoAlargar = () => setAberta(false);
     document.addEventListener('keydown', aoTeclar);
-    return () => document.removeEventListener('keydown', aoTeclar);
+    larga.addEventListener('change', aoAlargar);
+    return () => {
+      document.removeEventListener('keydown', aoTeclar);
+      larga.removeEventListener('change', aoAlargar);
+    };
   }, [aberta]);
 
   const ligada = loja.rede === 'ligada';
@@ -77,7 +83,7 @@ export function Moldura({ loja, tema, trocarTema, sair, aviso, lateral, painel, 
         tabindex="-1"
       >
         <div class="av-lateral__marca"><${Marca} /></div>
-        <div class="lateral__meio">
+        <div class="lateral__meio" tabindex="0" role="group" aria-label="Resumo e regras">
           ${lateral}
           <h2 class="av-lateral__grupo">Pontos</h2>
           <${Pontuacao} />
@@ -103,13 +109,13 @@ export function Moldura({ loja, tema, trocarTema, sair, aviso, lateral, painel, 
         tabindex="-1"
         onClick=${fechar}
       />
-      <div class="palco">
+      <div class="palco" inert=${aberta}>
         ${!ligada &&
         html`<p class="rede" role="status">
           <${Icone} nome="aviso" />
           Conexão perdida. Tentando voltar, e seu lugar está guardado.
         </p>`}
-        ${children} ${painel}
+        ${children}
       </div>
     </div>
 

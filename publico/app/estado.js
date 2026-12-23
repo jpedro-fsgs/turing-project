@@ -44,7 +44,7 @@ export const ESTADO_INICIAL = Object.freeze({
 });
 
 /** Muda quando abre uma fala nova. @param {VistaPartida | null} p */
-export function chaveDaFala(p) {
+function chaveDaFala(p) {
   return p?.rascunho ? `${p.rodada}.${p.fala}` : null;
 }
 

@@ -126,7 +126,7 @@ export function Escrita({ loja, partida }) {
     }
   };
 
-  return html`<section class="escrita" aria-label="Sua mensagem">
+  return html`<div class="escrita">
     <div class="escrita__topo">
       <${Situacao} partida=${partida} rascunho=${rascunho} />
       ${fase === 'escrita' &&
@@ -196,7 +196,7 @@ export function Escrita({ loja, partida }) {
         ${rascunho.pronta ? 'Terminada' : html`<span>Terminar<span class="so-largo"> mensagem</span></span>`}
       </button>
     </div>
-  </section>`;
+  </div>`;
 }
 
 /** No celular, tirar o foco do campo fecharia o teclado. @param {Event} e */
@@ -242,10 +242,10 @@ function Situacao({ partida, rascunho }) {
  */
 function descrever({ fase, fala, config }, r) {
   if (fase === 'abertura') return ['neutra', 'A escrita abre em instantes'];
+  if (r.cortada) return ['perigo', 'O stream alcançou você e a mensagem saiu cortada'];
   if (fase === 'leitura') {
     return ['neutra', fala < config.falas ? 'A próxima fala abre em instantes' : 'A votação abre em instantes'];
   }
-  if (r.cortada) return ['perigo', 'O stream alcançou você e a mensagem saiu cortada'];
   if (r.encerrada) {
     return r.publicado > 0 ? ['certa', 'Sua mensagem saiu inteira'] : ['neutra', 'Você ficou em silêncio nesta fala'];
   }

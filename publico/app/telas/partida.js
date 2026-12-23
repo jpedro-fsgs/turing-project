@@ -27,7 +27,7 @@ export function TelaPartida({ loja }) {
   }, [fase, rodada]);
 
   const comCartas = fase === 'votacao' || fase === 'revelacao';
-  return html`<main class="av-app__principal partida">
+  return html`<main class="av-app__principal partida" tabindex="0">
       <${Etapas} partida=${partida} />
       <header class="rodada">
         <p class="rodada__conta">
@@ -45,7 +45,7 @@ export function TelaPartida({ loja }) {
           ? html`<${CartasDeVoto} partida=${partida} escolha=${escolha} escolher=${setEscolha} />`
           : html`<${Conversa} partida=${partida} />`}
     </main>
-    <div class="painel">
+    <section class="painel" aria-label=${NOME_DO_PAINEL[fase] ?? 'Sua mensagem'}>
       ${partida.fimEm !== null &&
       html`<${Horizonte}
         inicio=${partida.inicioEm}
@@ -53,8 +53,11 @@ export function TelaPartida({ loja }) {
         deslocamento=${loja.jogo.deslocamento}
       />`}
       <${Painel} loja=${loja} partida=${partida} escolha=${escolha} />
-    </div>`;
+    </section>`;
 }
+
+/** @type {Partial<Record<VistaPartida['fase'], string>>} */
+const NOME_DO_PAINEL = Object.freeze({ votacao: 'Seu voto', revelacao: 'Seus pontos' });
 
 /** Em que ponto da rodada se está. @param {{ partida: VistaPartida }} props */
 function Etapas({ partida }) {

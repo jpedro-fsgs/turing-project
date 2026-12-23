@@ -1,5 +1,4 @@
 // @ts-check
-import { semAcento } from './texto.js';
 
 /** @typedef {import('./tipos.js').IdJogador} IdJogador */
 /** @typedef {import('./tipos.js').Identidade} Identidade */
@@ -73,6 +72,3 @@ export function verComo(mapa, observador, jogador) {
   if (!identidade) throw new Error('Jogador fora do mapa deste observador');
   return identidade;
 }
-
-/** Chave de busca de um nome ("CORUJA" → "coruja"). @param {string} nome */
-export const chaveDoNome = (nome) => semAcento(nome);

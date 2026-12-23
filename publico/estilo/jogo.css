@@ -50,7 +50,8 @@ body {
   font: 600 18px/26px var(--font-sans);
   letter-spacing: -0.01em;
 }
-.titulo-secao:focus-visible {
+/* O foco chega aqui pelo jogo, só para o leitor de tela saber onde está. */
+.av :is(h1, h2):focus-visible {
   box-shadow: none;
 }
 .apoio {
@@ -281,6 +282,13 @@ dialog.av-modal::backdrop {
   min-height: 0;
 }
 .lateral:focus-visible {
+  box-shadow: none;
+}
+/* Áreas que rolam entram no Tab, para as setas funcionarem sem mouse. */
+.palco > .av-app__principal:focus-visible,
+.lateral__meio:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: -2px;
   box-shadow: none;
 }
 .lateral__meio {

@@ -5,7 +5,7 @@
  * @param {() => number} fonte devolve um real em [0, 1)
  * @returns {Sorteio}
  */
-export function criarSorteio(fonte) {
+function criarSorteio(fonte) {
   /** @type {Sorteio} */
   const sorteio = {
     real: fonte,

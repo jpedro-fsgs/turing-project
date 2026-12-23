@@ -9,7 +9,7 @@
 export const LIMITE_TEXTO = 200;
 export const LIMITE_NOME = 20;
 
-export const MIN_HUMANOS = 3;
+const MIN_HUMANOS = 3;
 export const MAX_HUMANOS = 10;
 
 export const PONTOS = Object.freeze({

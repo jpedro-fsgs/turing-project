@@ -1,7 +1,7 @@
 // @ts-check
 import { OPCOES, RITMOS } from '../../../jogo/regras.js';
 import { html, useEffect, useState } from '../../vendor/preact.js';
-import { Alerta, Avatar, Icone, Toast, contar } from '../componentes/basicos.js';
+import { Alerta, Avatar, Icone, Toast, contar, usarFocoInicial } from '../componentes/basicos.js';
 
 /**
  * @typedef {import('../../../jogo/tipos.js').Config} Config
@@ -71,9 +71,10 @@ const REGRAS = [
   },
 ];
 
-/** @param {{ loja: Loja, aoSairDoPlacar?: () => void }} props */
+/** @param {{ loja: Loja }} props */
 export function TelaSala({ loja }) {
   const { erro } = loja.jogo;
+  const titulo = usarFocoInicial();
   const sala = /** @type {VistaSala} */ (loja.jogo.sala);
   const comando = sala.eu === sala.anfitriao;
   const quem = sala.jogadores.find((j) => j.id === sala.anfitriao);
@@ -84,7 +85,9 @@ export function TelaSala({ loja }) {
     <div class="sala">
       <header class="sala__topo">
         <div>
-          <h1 class="titulo-pagina">Sala <span class="sala__codigo">${sala.codigo}</span></h1>
+          <h1 ref=${titulo} tabindex="-1" class="titulo-pagina">
+            Sala <span class="sala__codigo">${sala.codigo}</span>
+          </h1>
           <p class="apoio">
             ${sala.jogando
               ? `Partida em andamento, na rodada ${sala.rodada}. Você entra na próxima.`
@@ -131,7 +134,7 @@ export function TelaSala({ loja }) {
   </main>
   ${comando &&
   !sala.jogando &&
-  html`<div class="painel">
+  html`<section class="painel" aria-label="Começo da partida">
     ${erro && html`<${Alerta} tipo="perigo">${erro.mensagem}<//>`}
     <div class="painel__linha">
       <p class="apoio">
@@ -147,7 +150,7 @@ export function TelaSala({ loja }) {
         Começar partida
       </button>
     </div>
-  </div>`}`;
+  </section>`}`;
 }
 
 /** @param {{ codigo: string }} props */

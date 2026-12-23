@@ -6,7 +6,7 @@ import { PONTOS } from './regras.js';
 /** @typedef {import('./tipos.js').PontosRodada} PontosRodada */
 
 /** @returns {PontosRodada} */
-export const semPontos = () => ({ acerto: 0, votosRecebidos: 0, enganados: 0, total: 0 });
+const semPontos = () => ({ acerto: 0, votosRecebidos: 0, enganados: 0, total: 0 });
 
 /**
  * @param {object} rodada
