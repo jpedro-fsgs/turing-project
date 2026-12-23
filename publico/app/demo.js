@@ -33,7 +33,7 @@ const SEM_VOLTA = new Set([
 ]);
 
 /** O mesmo vocabulário do servidor. São 2 MB, então fica fora do repositório. */
-const VOCABULARIO = 'https://cdn.jsdelivr.net/npm/js-tiktoken@1.0.21/dist/ranks/o200k_base.js';
+const VOCABULARIO = 'js-tiktoken@1.0.21/dist/ranks/o200k_base.js';
 
 const sorteio = sorteioSeguro();
 /** @type {import('../jogo/tipos.js').InfoIA} */
@@ -44,15 +44,19 @@ let vocabulario = null;
 let falhas = 0;
 
 /**
- * Se falhar, a próxima chamada tenta de novo. O endereço muda porque alguns
- * navegadores não repetem um import que já falhou.
+ * Há redes que bloqueiam um dos endereços, então são dois. Se ambos falharem, a
+ * próxima chamada tenta de novo, com outro endereço, porque alguns navegadores
+ * não repetem um import que já falhou.
  */
 function buscarVocabulario() {
-  vocabulario ??= import(falhas ? `${VOCABULARIO}?${falhas}` : VOCABULARIO).catch((erro) => {
-    vocabulario = null;
-    falhas += 1;
-    throw erro;
-  });
+  const arquivo = falhas ? `${VOCABULARIO}?${falhas}` : VOCABULARIO;
+  vocabulario ??= import(`https://cdn.jsdelivr.net/npm/${arquivo}`)
+    .catch(() => import(`https://unpkg.com/${arquivo}`))
+    .catch((erro) => {
+      vocabulario = null;
+      falhas += 1;
+      throw erro;
+    });
   return vocabulario;
 }
 

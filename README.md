@@ -124,7 +124,7 @@ Antes de abrir para a internet, saiba que:
 só com o treino. Qualquer hospedagem de arquivos serve. Publicada como artifact no
 claude.ai, a IA é o Claude de quem abriu a página, pelo plano da pessoa e com a
 permissão dela. Em outro lugar, usa frases prontas. O vocabulário do tokenizador,
-de 2 MB, vem do jsDelivr.
+de 2 MB, vem do jsDelivr ou do unpkg.
 
 ## A IA
 

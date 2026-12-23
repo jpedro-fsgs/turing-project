@@ -8,6 +8,15 @@ body {
   background: var(--fundo);
 }
 
+/* Onde a barra de rolagem fica sempre à vista, ela é fina e da cor do tema. */
+:root {
+  scrollbar-color: var(--linha-forte) transparent;
+}
+:root,
+.av * {
+  scrollbar-width: thin;
+}
+
 .av :is(h1, h2, h3, h4, p, ul, ol, dl, dd, fieldset) {
   margin: 0;
   padding: 0;

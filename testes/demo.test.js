@@ -6,7 +6,7 @@ const ler = (caminho) => readFile(new URL(`../${caminho}`, import.meta.url), 'ut
 
 test('a demonstração busca o mesmo vocabulário que o servidor usa', async () => {
   const [, versao, arquivo] = (await ler('publico/app/demo.js')).match(
-    /cdn\.jsdelivr\.net\/npm\/js-tiktoken@([\d.]+)\/(\S+\.js)/,
+    /'js-tiktoken@([\d.]+)\/(\S+\.js)'/,
   );
   const instalado = JSON.parse(await ler('node_modules/js-tiktoken/package.json'));
   assert.equal(versao, instalado.version);
