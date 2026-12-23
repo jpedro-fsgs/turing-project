@@ -1,14 +1,14 @@
 // @ts-check
-import { juntar } from '../../jogo/mencoes.js';
+import { juntar } from '../jogo/mencoes.js';
 
 /**
  * O que a tela sabe, e como cada mensagem do servidor muda isso. Funções puras:
  * a mesma conta roda no navegador e nos testes, contra a sala de verdade.
  *
- * @typedef {import('../../jogo/tipos.js').MensagemServidor} MensagemServidor
- * @typedef {import('../../jogo/tipos.js').Rascunho} Rascunho
- * @typedef {import('../../jogo/tipos.js').VistaPartida} VistaPartida
- * @typedef {import('../../jogo/tipos.js').VistaSala} VistaSala
+ * @typedef {import('../jogo/tipos.js').MensagemServidor} MensagemServidor
+ * @typedef {import('../jogo/tipos.js').Rascunho} Rascunho
+ * @typedef {import('../jogo/tipos.js').VistaPartida} VistaPartida
+ * @typedef {import('../jogo/tipos.js').VistaSala} VistaSala
  */
 
 /**

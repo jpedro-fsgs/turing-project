@@ -3,12 +3,12 @@ import { html, useRef, useState } from '../../vendor/preact.js';
 import { Alerta, Avatar, contar, indice, usarFocoInicial } from '../componentes/basicos.js';
 
 /**
- * @typedef {import('../../../jogo/tipos.js').Fim} Fim
- * @typedef {import('../../../jogo/tipos.js').LinhaPlacar} LinhaPlacar
- * @typedef {import('../../../jogo/tipos.js').MensagemAberta} MensagemAberta
- * @typedef {import('../../../jogo/tipos.js').RodadaAberta} RodadaAberta
- * @typedef {import('../../../jogo/tipos.js').VistaPartida} VistaPartida
- * @typedef {import('../../../jogo/tipos.js').VistaSala} VistaSala
+ * @typedef {import('../../jogo/tipos.js').Fim} Fim
+ * @typedef {import('../../jogo/tipos.js').LinhaPlacar} LinhaPlacar
+ * @typedef {import('../../jogo/tipos.js').MensagemAberta} MensagemAberta
+ * @typedef {import('../../jogo/tipos.js').RodadaAberta} RodadaAberta
+ * @typedef {import('../../jogo/tipos.js').VistaPartida} VistaPartida
+ * @typedef {import('../../jogo/tipos.js').VistaSala} VistaSala
  * @typedef {import('../loja.js').Loja} Loja
  */
 
@@ -269,8 +269,8 @@ function Tokens({ fim }) {
   const media = (fim.tokens / fim.palavras).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
   return html`<p class="apoio">
     A conversa gastou ${contar(fim.tokens, 'token', 'tokens')} em
-    ${' '}${contar(fim.palavras, 'palavra', 'palavras')}, ou ${media} por palavra. Em português
-    a conta sai mais alta que em inglês, porque o vocabulário do tokenizador nasceu de textos em
-    que o inglês domina, e aqui mais palavras precisam ser montadas em pedaços.
+    ${' '}${contar(fim.palavras, 'palavra', 'palavras')}, ou ${media} por palavra. O português
+    costuma gastar um pouco mais que o inglês: menos palavras cabem inteiras no vocabulário do
+    tokenizador, e o resto sai em pedaços.
   </p>`;
 }

@@ -1,12 +1,12 @@
 // @ts-check
 import { WebSocket } from 'ws';
-import { Recusa, Sala } from '../jogo/sala.js';
+import { Recusa, Sala } from '../publico/jogo/sala.js';
 
 /**
- * @typedef {import('../jogo/tipos.js').Cerebro} Cerebro
- * @typedef {import('../jogo/tipos.js').InfoIA} InfoIA
- * @typedef {import('../jogo/tipos.js').MensagemServidor} MensagemServidor
- * @typedef {import('../jogo/registro.js').Registro} Registro
+ * @typedef {import('../publico/jogo/tipos.js').Cerebro} Cerebro
+ * @typedef {import('../publico/jogo/tipos.js').InfoIA} InfoIA
+ * @typedef {import('../publico/jogo/tipos.js').MensagemServidor} MensagemServidor
+ * @typedef {import('../publico/jogo/registro.js').Registro} Registro
  */
 
 /** Consoantes sem par parecido: o código é para ditar em voz alta. */
@@ -30,9 +30,9 @@ export class Salas {
   /**
    * @param {object} o
    * @param {number} o.maximo
-   * @param {import('../jogo/tipos.js').Relogio} o.relogio
-   * @param {import('../jogo/tipos.js').Sorteio} o.sorteio
-   * @param {import('../jogo/tipos.js').Tokenizador} o.tokenizador
+   * @param {import('../publico/jogo/tipos.js').Relogio} o.relogio
+   * @param {import('../publico/jogo/tipos.js').Sorteio} o.sorteio
+   * @param {import('../publico/jogo/tipos.js').Tokenizador} o.tokenizador
    * @param {InfoIA} o.ia
    * @param {(reserva: Cerebro) => Cerebro} o.criarIA
    * @param {((registro: Registro) => void) | null} o.gravar

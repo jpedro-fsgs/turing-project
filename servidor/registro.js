@@ -2,7 +2,7 @@
 import { appendFile, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
-/** @typedef {import('../jogo/registro.js').Registro} Registro */
+/** @typedef {import('../publico/jogo/registro.js').Registro} Registro */
 
 /**
  * Grava as partidas em JSON Lines, um arquivo de mensagens e um de partidas. As

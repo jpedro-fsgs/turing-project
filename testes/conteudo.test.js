@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ABERTURAS, EMENDAS, PALAVRAS } from '../jogo/conteudo/lexico.js';
-import { REPLICAS } from '../jogo/conteudo/replicas.js';
-import { PAPO_LIVRE, TEMAS } from '../jogo/conteudo/temas.js';
-import { CRIATURAS } from '../jogo/identidades.js';
-import { LIMITE_TEXTO } from '../jogo/regras.js';
-import { limparRascunho, semAcento } from '../jogo/texto.js';
+import { ABERTURAS, EMENDAS, PALAVRAS } from '../publico/jogo/conteudo/lexico.js';
+import { REPLICAS } from '../publico/jogo/conteudo/replicas.js';
+import { PAPO_LIVRE, TEMAS } from '../publico/jogo/conteudo/temas.js';
+import { CRIATURAS } from '../publico/jogo/identidades.js';
+import { LIMITE_TEXTO } from '../publico/jogo/regras.js';
+import { limparRascunho, semAcento } from '../publico/jogo/texto.js';
 
 const semRepetir = (lista, nome) =>
   assert.equal(new Set(lista.map(semAcento)).size, lista.length, `repetição em ${nome}`);

@@ -1,0 +1,19 @@
+services:
+  jogo:
+    build: .
+    restart: unless-stopped
+    init: true
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # PORT e ENDERECO do .env valem do lado de fora; dentro é sempre assim.
+      PORT: 3000
+      ENDERECO: ""
+    ports:
+      - "${ENDERECO:-0.0.0.0}:${PORT:-3000}:3000"
+    volumes:
+      - dados:/app/dados
+
+volumes:
+  dados:

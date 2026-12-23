@@ -1,12 +1,12 @@
 // @ts-check
-import { OPCOES, RITMOS } from '../../../jogo/regras.js';
+import { OPCOES, RITMOS } from '../../jogo/regras.js';
 import { html, useEffect, useState } from '../../vendor/preact.js';
 import { Alerta, Avatar, Icone, Toast, contar, usarFocoInicial } from '../componentes/basicos.js';
 
 /**
- * @typedef {import('../../../jogo/tipos.js').Config} Config
- * @typedef {import('../../../jogo/tipos.js').JogadorNaSala} JogadorNaSala
- * @typedef {import('../../../jogo/tipos.js').VistaSala} VistaSala
+ * @typedef {import('../../jogo/tipos.js').Config} Config
+ * @typedef {import('../../jogo/tipos.js').JogadorNaSala} JogadorNaSala
+ * @typedef {import('../../jogo/tipos.js').VistaSala} VistaSala
  * @typedef {import('../loja.js').Loja} Loja
  */
 

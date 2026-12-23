@@ -1,15 +1,15 @@
 // @ts-check
-import { nomeDa } from '../../../jogo/identidades.js';
-import { filtrarIdentidades, mencaoEmAndamento } from '../../../jogo/mencoes.js';
-import { LIMITE_TEXTO, sugestoesPorPartida } from '../../../jogo/regras.js';
-import { sugerir } from '../../../jogo/sugestoes.js';
-import { inicioDaPalavra, limparRascunho, semAcento } from '../../../jogo/texto.js';
+import { nomeDa } from '../../jogo/identidades.js';
+import { filtrarIdentidades, mencaoEmAndamento } from '../../jogo/mencoes.js';
+import { LIMITE_TEXTO, sugestoesPorPartida } from '../../jogo/regras.js';
+import { sugerir } from '../../jogo/sugestoes.js';
+import { inicioDaPalavra, limparRascunho, semAcento } from '../../jogo/texto.js';
 import { html, useEffect, useLayoutEffect, useRef, useState } from '../../vendor/preact.js';
 import { Avatar, Cronometro, Icone, contar } from './basicos.js';
 
 /**
- * @typedef {import('../../../jogo/tipos.js').Rascunho} Rascunho
- * @typedef {import('../../../jogo/tipos.js').VistaPartida} VistaPartida
+ * @typedef {import('../../jogo/tipos.js').Rascunho} Rascunho
+ * @typedef {import('../../jogo/tipos.js').VistaPartida} VistaPartida
  * @typedef {import('../loja.js').Loja} Loja
  */
 

@@ -1,19 +1,11 @@
 // @ts-check
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
-import { extname, join, normalize, sep } from 'node:path';
+import { extname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const RAIZ = fileURLToPath(new URL('..', import.meta.url));
-
-/** O que o navegador pode pedir, e de que pasta sai. O resto não existe. */
-const PASTAS = Object.freeze({
-  app: 'publico/app',
-  estilo: 'publico/estilo',
-  img: 'publico/img',
-  vendor: 'publico/vendor',
-  jogo: 'jogo',
-});
+/** A raiz do site. O que está nela é público, e o que está fora não existe. */
+const RAIZ = fileURLToPath(new URL('../publico', import.meta.url));
 
 const TIPOS = Object.freeze({
   '.html': 'text/html; charset=utf-8',
@@ -43,12 +35,9 @@ const CABECALHOS = Object.freeze({
  * @returns {string | null} o arquivo no disco, ou null se não é público
  */
 export function localizar(caminho) {
-  if (caminho === '/') return join(RAIZ, 'publico/index.html');
-  const [, pasta, ...resto] = caminho.split('/');
-  if (!Object.hasOwn(PASTAS, pasta) || resto.length === 0 || caminho.includes('\0')) return null;
-  const base = join(RAIZ, PASTAS[/** @type {keyof typeof PASTAS} */ (pasta)]);
-  const arquivo = normalize(join(base, ...resto));
-  if (!arquivo.startsWith(base + sep) || !Object.hasOwn(TIPOS, extname(arquivo))) return null;
+  if (caminho.includes('\0')) return null;
+  const arquivo = join(RAIZ, caminho === '/' ? 'index.html' : caminho);
+  if (!arquivo.startsWith(RAIZ + sep) || !Object.hasOwn(TIPOS, extname(arquivo))) return null;
   return arquivo;
 }
 

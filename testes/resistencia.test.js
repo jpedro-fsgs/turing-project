@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { OPCOES, minimoHumanos } from '../jogo/regras.js';
-import { RelogioFalso } from '../jogo/relogio.js';
-import { Recusa, Sala } from '../jogo/sala.js';
-import { sorteioComSemente } from '../jogo/sorteio.js';
-import { sugerir } from '../jogo/sugestoes.js';
+import { OPCOES, minimoHumanos } from '../publico/jogo/regras.js';
+import { RelogioFalso } from '../publico/jogo/relogio.js';
+import { Recusa, Sala } from '../publico/jogo/sala.js';
+import { sorteioComSemente } from '../publico/jogo/sorteio.js';
+import { sugerir } from '../publico/jogo/sugestoes.js';
 import { ESTADO_INICIAL, aplicar } from '../publico/app/estado.js';
 import { tokenizador } from './apoio.js';
 

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Tiktoken } from 'js-tiktoken/lite';
 import o200k from 'js-tiktoken/ranks/o200k_base';
-import { sorteioComSemente } from '../jogo/sorteio.js';
+import { sorteioComSemente } from '../publico/jogo/sorteio.js';
 import { tokenizador } from './apoio.js';
 
 const referencia = new Tiktoken(o200k);

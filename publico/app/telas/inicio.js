@@ -1,5 +1,5 @@
 // @ts-check
-import { LIMITE_NOME } from '../../../jogo/regras.js';
+import { LIMITE_NOME } from '../../jogo/regras.js';
 import { html, useEffect, useRef, useState } from '../../vendor/preact.js';
 import { Alerta, Icone, indice, usarFocoInicial } from '../componentes/basicos.js';
 import { BotaoTema } from '../componentes/moldura.js';

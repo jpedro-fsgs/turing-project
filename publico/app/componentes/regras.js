@@ -1,5 +1,5 @@
 // @ts-check
-import { PONTOS } from '../../../jogo/regras.js';
+import { PONTOS } from '../../jogo/regras.js';
 import { html } from '../../vendor/preact.js';
 
 /** Quanto vale cada coisa. Os números saem das regras, não daqui. */

@@ -1,5 +1,5 @@
 // @ts-check
-import { nomeDa } from '../../../jogo/identidades.js';
+import { nomeDa } from '../../jogo/identidades.js';
 import { html, useEffect, useRef, useState } from '../../vendor/preact.js';
 import { Alerta, Avatar, Cronometro, Horizonte, contar, indice } from '../componentes/basicos.js';
 import { CartasDeVoto, CartasViradas } from '../componentes/cartas.js';
@@ -7,8 +7,8 @@ import { Conversa } from '../componentes/conversa.js';
 import { Escrita } from '../componentes/escrita.js';
 
 /**
- * @typedef {import('../../../jogo/tipos.js').Revelacao} Revelacao
- * @typedef {import('../../../jogo/tipos.js').VistaPartida} VistaPartida
+ * @typedef {import('../../jogo/tipos.js').Revelacao} Revelacao
+ * @typedef {import('../../jogo/tipos.js').VistaPartida} VistaPartida
  * @typedef {import('../loja.js').Loja} Loja
  */
 

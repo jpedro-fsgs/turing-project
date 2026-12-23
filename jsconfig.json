@@ -14,5 +14,5 @@
     "noFallthroughCasesInSwitch": true,
     "skipLibCheck": true
   },
-  "include": ["jogo", "servidor", "publico/app"]
+  "include": ["publico/app", "publico/jogo", "servidor"]
 }

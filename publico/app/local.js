@@ -1,5 +1,5 @@
 // @ts-check
-import { Recusa, Sala } from '../../jogo/sala.js';
+import { Recusa, Sala } from '../jogo/sala.js';
 
 /**
  * @typedef {import('./loja.js').Avisos} Avisos
@@ -20,7 +20,7 @@ export function criarCanalLocal(casa) {
     let id = '';
     /** Como numa rede, a resposta nunca chega antes de o pedido acabar. @param {() => void} tarefa */
     const depois = (tarefa) => queueMicrotask(() => aberto && tarefa());
-    /** @param {import('../../jogo/tipos.js').MensagemServidor} msg */
+    /** @param {import('../jogo/tipos.js').MensagemServidor} msg */
     const entregar = (msg) => depois(() => aoReceber(structuredClone(msg)));
 
     const sala = new Sala({

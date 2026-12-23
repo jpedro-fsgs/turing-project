@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import test from 'node:test';
-import { RelogioFalso } from '../jogo/relogio.js';
-import { sorteioComSemente } from '../jogo/sorteio.js';
+import { RelogioFalso } from '../publico/jogo/relogio.js';
+import { sorteioComSemente } from '../publico/jogo/sorteio.js';
 import { criarCanalLocal } from '../publico/app/local.js';
 import { Loja } from '../publico/app/loja.js';
 import { criarGuarda, criarMemoria } from '../publico/app/memoria.js';

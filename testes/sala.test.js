@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { RelogioFalso } from '../jogo/relogio.js';
-import { Recusa, Sala } from '../jogo/sala.js';
-import { sorteioComSemente } from '../jogo/sorteio.js';
+import { RelogioFalso } from '../publico/jogo/relogio.js';
+import { Recusa, Sala } from '../publico/jogo/sala.js';
+import { sorteioComSemente } from '../publico/jogo/sorteio.js';
 import { tokenizador } from './apoio.js';
 
 function montar({ gravar, semente = 3 } = {}) {

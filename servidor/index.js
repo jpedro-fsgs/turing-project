@@ -4,10 +4,10 @@ import { pathToFileURL } from 'node:url';
 import Anthropic from '@anthropic-ai/sdk';
 import o200k from 'js-tiktoken/ranks/o200k_base';
 import { WebSocketServer } from 'ws';
-import { comReserva } from '../jogo/cerebro-reserva.js';
-import { relogioReal } from '../jogo/relogio.js';
-import { sorteioSeguro } from '../jogo/sorteio.js';
-import { criarTokenizador } from '../jogo/tokenizador.js';
+import { comReserva } from '../publico/jogo/cerebro-reserva.js';
+import { relogioReal } from '../publico/jogo/relogio.js';
+import { sorteioSeguro } from '../publico/jogo/sorteio.js';
+import { criarTokenizador } from '../publico/jogo/tokenizador.js';
 import { conferirAcesso, criarCerebroClaude, explicar, semVolta } from './cerebro-claude.js';
 import { lerConfig } from './config.js';
 import { servir } from './estaticos.js';
@@ -16,7 +16,7 @@ import { Salas } from './salas.js';
 
 /**
  * @typedef {import('./config.js').ConfigServidor} ConfigServidor
- * @typedef {import('../jogo/tipos.js').Cerebro} Cerebro
+ * @typedef {import('../publico/jogo/tipos.js').Cerebro} Cerebro
  */
 
 const BATIMENTO = 25_000;
@@ -29,7 +29,7 @@ const BATIMENTO = 25_000;
  * @param {object} [extra]
  * @param {Anthropic} [extra.cliente]
  * @param {(texto: string) => void} [extra.avisar]
- * @param {import('../jogo/tipos.js').Relogio} [extra.relogio]
+ * @param {import('../publico/jogo/tipos.js').Relogio} [extra.relogio]
  */
 export async function subir(
   config,
@@ -43,7 +43,7 @@ export async function subir(
       )
     : null;
 
-  /** @type {import('../jogo/tipos.js').InfoIA} */
+  /** @type {import('../publico/jogo/tipos.js').InfoIA} */
   const ia = { modelo: null };
   const uso = { chamadas: 0, entrada: 0, saida: 0, cache: 0 };
   let falhas = 0;

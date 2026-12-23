@@ -1,12 +1,12 @@
 // @ts-check
-import { nomeDa } from '../../../jogo/identidades.js';
+import { nomeDa } from '../../jogo/identidades.js';
 import { html, useEffect, useRef, useState } from '../../vendor/preact.js';
 import { Avatar } from './basicos.js';
 
 /**
- * @typedef {import('../../../jogo/tipos.js').MensagemVista} MensagemVista
- * @typedef {import('../../../jogo/tipos.js').TrechoVisto} TrechoVisto
- * @typedef {import('../../../jogo/tipos.js').VistaPartida} VistaPartida
+ * @typedef {import('../../jogo/tipos.js').MensagemVista} MensagemVista
+ * @typedef {import('../../jogo/tipos.js').TrechoVisto} TrechoVisto
+ * @typedef {import('../../jogo/tipos.js').VistaPartida} VistaPartida
  */
 
 /** O texto de uma mensagem, com os nomes que quem olha enxerga. @param {{ trechos: readonly TrechoVisto[] }} props */

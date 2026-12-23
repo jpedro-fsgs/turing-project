@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Partida } from '../jogo/partida.js';
-import { CONFIG_PADRAO, TEMPOS, tempoEscrita } from '../jogo/regras.js';
-import { RelogioFalso } from '../jogo/relogio.js';
-import { sorteioComSemente } from '../jogo/sorteio.js';
+import { Partida } from '../publico/jogo/partida.js';
+import { CONFIG_PADRAO, TEMPOS, tempoEscrita } from '../publico/jogo/regras.js';
+import { RelogioFalso } from '../publico/jogo/relogio.js';
+import { sorteioComSemente } from '../publico/jogo/sorteio.js';
 import { cerebroFixo, humano, simulado, tokenizador } from './apoio.js';
 
 function montar({ config = {}, jogadores, cerebro = cerebroFixo(), semente = 1 } = {}) {

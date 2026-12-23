@@ -1,5 +1,5 @@
 import o200k from 'js-tiktoken/ranks/o200k_base';
-import { criarTokenizador } from '../jogo/tokenizador.js';
+import { criarTokenizador } from '../publico/jogo/tokenizador.js';
 
 /** Carregar o vocabulário leva quase um segundo, então os testes dividem um só. */
 export const tokenizador = criarTokenizador(o200k);

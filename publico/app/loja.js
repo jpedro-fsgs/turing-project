@@ -1,12 +1,12 @@
 // @ts-check
-import { relogioReal } from '../../jogo/relogio.js';
-import { aplicarSugestao } from '../../jogo/sugestoes.js';
+import { relogioReal } from '../jogo/relogio.js';
+import { aplicarSugestao } from '../jogo/sugestoes.js';
 import { ESTADO_INICIAL, aplicar } from './estado.js';
 
 /**
- * @typedef {import('../../jogo/tipos.js').MensagemServidor} MensagemServidor
- * @typedef {import('../../jogo/tipos.js').Rascunho} Rascunho
- * @typedef {import('../../jogo/tipos.js').Relogio} Relogio
+ * @typedef {import('../jogo/tipos.js').MensagemServidor} MensagemServidor
+ * @typedef {import('../jogo/tipos.js').Rascunho} Rascunho
+ * @typedef {import('../jogo/tipos.js').Relogio} Relogio
  * @typedef {import('./estado.js').Estado} Estado
  */
 

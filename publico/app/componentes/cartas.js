@@ -1,13 +1,13 @@
 // @ts-check
-import { nomeDa } from '../../../jogo/identidades.js';
+import { nomeDa } from '../../jogo/identidades.js';
 import { html } from '../../vendor/preact.js';
 import { Avatar, contar } from './basicos.js';
 import { Corpo } from './conversa.js';
 
 /**
- * @typedef {import('../../../jogo/tipos.js').Identidade} Identidade
- * @typedef {import('../../../jogo/tipos.js').Revelacao} Revelacao
- * @typedef {import('../../../jogo/tipos.js').VistaPartida} VistaPartida
+ * @typedef {import('../../jogo/tipos.js').Identidade} Identidade
+ * @typedef {import('../../jogo/tipos.js').Revelacao} Revelacao
+ * @typedef {import('../../jogo/tipos.js').VistaPartida} VistaPartida
  */
 
 /** Tudo o que alguém disse na rodada. @param {{ partida: VistaPartida, autor: string }} props */

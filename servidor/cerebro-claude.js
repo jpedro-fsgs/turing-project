@@ -1,7 +1,7 @@
 // @ts-check
 import Anthropic from '@anthropic-ai/sdk';
-import { acharIdentidade } from '../jogo/cerebro-local.js';
-import { humanizar } from '../jogo/estilo.js';
+import { acharIdentidade } from '../publico/jogo/cerebro-local.js';
+import { humanizar } from '../publico/jogo/estilo.js';
 import {
   FORMATO_MENSAGEM,
   FORMATO_VOTO,
@@ -9,12 +9,12 @@ import {
   arrumarMensagem,
   pedirMensagem,
   pedirVoto,
-} from '../jogo/prompt.js';
+} from '../publico/jogo/prompt.js';
 
 /**
- * @typedef {import('../jogo/tipos.js').Cerebro} Cerebro
- * @typedef {import('../jogo/tipos.js').Pedido} Pedido
- * @typedef {import('../jogo/tipos.js').Sorteio} Sorteio
+ * @typedef {import('../publico/jogo/tipos.js').Cerebro} Cerebro
+ * @typedef {import('../publico/jogo/tipos.js').Pedido} Pedido
+ * @typedef {import('../publico/jogo/tipos.js').Sorteio} Sorteio
  * @typedef {{ chamadas: number, entrada: number, saida: number, cache: number }} Uso
  */
 
@@ -119,6 +119,9 @@ export async function conferirAcesso(cliente, modelo) {
 
 /** Uma linha que diz o que houve e o que fazer. @param {unknown} erro */
 export function explicar(erro) {
+  if (erro instanceof Anthropic.CredentialsError) {
+    return 'nenhuma credencial encontrada; ponha ANTHROPIC_API_KEY no .env ou rode "ant auth login"';
+  }
   if (erro instanceof Anthropic.AuthenticationError) return 'credencial recusada pela API';
   if (erro instanceof Anthropic.PermissionDeniedError) return 'a credencial não tem acesso a isto';
   if (erro instanceof Anthropic.NotFoundError) return 'modelo não encontrado; confira MODELO_IA';
@@ -132,6 +135,7 @@ export function explicar(erro) {
 /** Erro que não vai passar sozinho: insistir só atrasaria o jogo. @param {unknown} erro */
 export function semVolta(erro) {
   return (
+    erro instanceof Anthropic.CredentialsError ||
     erro instanceof Anthropic.AuthenticationError ||
     erro instanceof Anthropic.PermissionDeniedError ||
     erro instanceof Anthropic.NotFoundError

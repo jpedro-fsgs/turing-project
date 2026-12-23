@@ -3,12 +3,12 @@ import { createServer } from 'node:http';
 import test, { after, before, beforeEach } from 'node:test';
 import Anthropic from '@anthropic-ai/sdk';
 import { WebSocket } from 'ws';
-import { comReserva } from '../jogo/cerebro-reserva.js';
-import { medirEstilo } from '../jogo/estilo.js';
-import { arrumarMensagem, pedirMensagem, pedirVoto } from '../jogo/prompt.js';
-import { CONFIG_PADRAO } from '../jogo/regras.js';
-import { RelogioFalso } from '../jogo/relogio.js';
-import { sorteioComSemente } from '../jogo/sorteio.js';
+import { comReserva } from '../publico/jogo/cerebro-reserva.js';
+import { medirEstilo } from '../publico/jogo/estilo.js';
+import { arrumarMensagem, pedirMensagem, pedirVoto } from '../publico/jogo/prompt.js';
+import { CONFIG_PADRAO } from '../publico/jogo/regras.js';
+import { RelogioFalso } from '../publico/jogo/relogio.js';
+import { sorteioComSemente } from '../publico/jogo/sorteio.js';
 import {
   RespostaInutil,
   conferirAcesso,
@@ -213,6 +213,9 @@ test('erro da API é explicado, e os sem volta são reconhecidos', async () => {
     assert.match(explicar(erro), texto);
     assert.equal(semVolta(erro), definitivo, tipo);
   }
+  const semChave = new Anthropic.CredentialsError('Could not resolve authentication method.');
+  assert.match(explicar(semChave), /ANTHROPIC_API_KEY/);
+  assert.equal(semVolta(semChave), true);
 });
 
 test('conferir o acesso não gasta tokens e diz o que falta', async () => {

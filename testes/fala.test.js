@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Fala } from '../jogo/fala.js';
-import { achatar } from '../jogo/texto.js';
+import { Fala } from '../publico/jogo/fala.js';
+import { achatar } from '../publico/jogo/texto.js';
 import { tokenizador } from './apoio.js';
 
 const mapa = {

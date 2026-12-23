@@ -80,7 +80,7 @@ test('serve a página e os módulos, com cabeçalhos de segurança', async () =>
   assert.equal((await fetch(`http://${base}/`, { method: 'POST' })).status, 405);
 });
 
-test('nada fora das pastas públicas é servido', async () => {
+test('nada fora da pasta pública é servido', async () => {
   const fora = [
     '/package.json',
     '/.env',
@@ -91,13 +91,16 @@ test('nada fora das pastas públicas é servido', async () => {
     '/jogo/',
     '/jogo',
     '/__proto__/x.js',
+    '/vendor/LEIA.md',
     '/jogo/tipos.d.ts',
   ];
   for (const caminho of fora) {
     assert.equal((await fetch(`http://${base}${caminho}`)).status, 404, caminho);
   }
-  assert.equal(localizar('/jogo/../servidor/index.js'), null);
-  assert.equal(localizar('/app/../../package.json'), null);
+  // O fetch arruma os ".." antes de mandar, então a conta se confere aqui também.
+  for (const fuga of ['/../servidor/index.js', '/app/../../servidor/index.js', '/../publico2/a.js']) {
+    assert.equal(localizar(fuga), null, fuga);
+  }
   assert.equal((await fetch(`http://${base}/%E0%A4%A`)).status, 400);
 });
 

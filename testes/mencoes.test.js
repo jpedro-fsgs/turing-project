@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { filtrarIdentidades, mencaoEmAndamento } from '../jogo/mencoes.js';
-import { aplicarSugestao, sugerir } from '../jogo/sugestoes.js';
-import { limparRascunho } from '../jogo/texto.js';
+import { filtrarIdentidades, mencaoEmAndamento } from '../publico/jogo/mencoes.js';
+import { aplicarSugestao, sugerir } from '../publico/jogo/sugestoes.js';
+import { limparRascunho } from '../publico/jogo/texto.js';
 
 test('a lista de nomes abre no @ e fecha quando a menção acaba', () => {
   const abre = (texto, cursor = texto.length) => mencaoEmAndamento(texto, cursor);
