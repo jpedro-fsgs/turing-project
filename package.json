@@ -11,7 +11,8 @@
     "start": "node --env-file-if-exists=.env servidor/index.js",
     "dev": "node --watch --env-file-if-exists=.env servidor/index.js",
     "test": "node --test \"testes/**/*.test.js\"",
-    "checar": "tsc -p jsconfig.json"
+    "checar": "tsc -p jsconfig.json",
+    "demo": "node demo/montar.js"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.18.0",

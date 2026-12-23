@@ -16,8 +16,9 @@ npm start
 ```
 
 Abra <http://localhost:3000>. **Treinar sozinho** começa na hora, com quatro
-jogadores simulados e a IA. **Criar sala** dá um código e um link de convite, para
-até 10 pessoas. O mínimo é 3, e jogadores simulados podem completar a mesa.
+jogadores simulados e a IA, no ritmo mais calmo. **Criar sala** dá um código e um
+link de convite, para até 10 pessoas. O mínimo é 3, e jogadores simulados podem
+completar a mesa.
 
 Sem credencial da Anthropic, a IA joga com frases prontas, o que basta para
 conhecer o jogo. Para ela conversar de verdade:
@@ -117,6 +118,14 @@ Antes de abrir para a internet, saiba que:
 | `MAX_SALAS` | `50` | Salas abertas ao mesmo tempo |
 | `PASTA_DADOS` | `dados` | Onde gravar as partidas. `nenhuma` desliga a gravação |
 
+## Só o treino, sem servidor
+
+`npm run demo` junta em `demo/pronta/` uma página que roda inteira no navegador,
+só com o treino. Qualquer hospedagem de arquivos serve. Publicada como artifact no
+claude.ai, a IA é o Claude de quem abriu a página, pelo plano da pessoa e com a
+permissão dela. Em outro lugar, usa frases prontas. O vocabulário do tokenizador,
+de 2 MB, vem do jsDelivr.
+
 ## A IA
 
 A IA recebe o que uma pessoa receberia: a pergunta, as mensagens com os nomes do
@@ -183,6 +192,7 @@ publico/        a raiz do site
   app/          telas e componentes, em Preact, sem etapa de build
   estilo/       Alvorada Apps e o estilo do jogo
 servidor/       HTTP, WebSocket, Claude e gravação
+demo/           a página do treino sem servidor
 testes/         unidade, integração e partidas inteiras
 docs/           o estudo do BPE
 ```

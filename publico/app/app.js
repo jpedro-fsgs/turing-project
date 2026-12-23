@@ -1,7 +1,7 @@
 // @ts-check
 import { html, render, useEffect, useState } from '../vendor/preact.js';
 import { Alerta, Marca } from './componentes/basicos.js';
-import { Moldura } from './componentes/moldura.js';
+import { BotaoTema, Moldura } from './componentes/moldura.js';
 import { TelaFim } from './telas/fim.js';
 import { TelaInicio } from './telas/inicio.js';
 import { LateralDaPartida, TelaPartida } from './telas/partida.js';
@@ -16,8 +16,8 @@ import { TelaSala } from './telas/sala.js';
  * @property {Loja} loja
  * @property {string} convite código da sala que veio no endereço, ou vazio
  * @property {{ ler(chave: string): string | null, gravar(chave: string, valor: string): void }} memoria
- * @property {'escuro' | 'claro'} tema
- * @property {boolean} [soTreino]
+ * @property {'escuro' | 'claro'} [tema] sem ele, quem troca o tema é a casa
+ * @property {string} [soTreino] na demonstração não há a quem convidar: diz quem joga como IA
  */
 
 /** @param {Element} raiz @param {Casa} casa */
@@ -28,7 +28,7 @@ export function montar(raiz, casa) {
 /** @param {Casa} props */
 function App({ loja, convite, memoria, tema: temaInicial, soTreino }) {
   const [, atualizar] = useState(0);
-  const [tema, setTema] = useState(temaInicial);
+  const [tema, setTema] = useState(temaInicial ?? 'escuro');
   /** O placar que a pessoa já fechou, para voltar à sala. */
   const [fechado, setFechado] = useState(/** @type {number | null} */ (null));
   useEffect(() => loja.assinar(() => atualizar((n) => n + 1)), [loja]);
@@ -40,6 +40,7 @@ function App({ loja, convite, memoria, tema: temaInicial, soTreino }) {
     memoria.gravar('tema', novo);
     setTema(novo);
   };
+  const botaoTema = temaInicial && html`<${BotaoTema} tema=${tema} trocarTema=${trocarTema} />`;
   const { sala, partida } = loja.jogo;
 
   if (loja.rede === 'outra-aba') return html`<${OutraAba} loja=${loja} />`;
@@ -47,8 +48,7 @@ function App({ loja, convite, memoria, tema: temaInicial, soTreino }) {
     if (loja.rede === 'religando') return html`<${Voltando} />`;
     return html`<${TelaInicio}
       loja=${loja}
-      tema=${tema}
-      trocarTema=${trocarTema}
+      botaoTema=${botaoTema}
       convite=${convite}
       soTreino=${soTreino}
       nomeSalvo=${memoria.ler('nome') ?? ''}
@@ -61,8 +61,7 @@ function App({ loja, convite, memoria, tema: temaInicial, soTreino }) {
   const noPlacar = acabou && fechado !== partida.inicioEm;
   return html`<${Moldura}
     loja=${loja}
-    tema=${tema}
-    trocarTema=${trocarTema}
+    botaoTema=${botaoTema}
     sair=${jogando ? 'Sair da partida' : 'Sair da sala'}
     aviso=${jogando ? 'A partida segue sem você, e não dá para voltar a ela.' : undefined}
     lateral=${html`<${LateralDaPartida} loja=${loja} />`}
@@ -71,7 +70,7 @@ function App({ loja, convite, memoria, tema: temaInicial, soTreino }) {
       ? html`<${TelaPartida} loja=${loja} />`
       : noPlacar
         ? html`<${TelaFim} loja=${loja} voltarASala=${() => setFechado(partida.inicioEm)} />`
-        : html`<${TelaSala} loja=${loja} />`}
+        : html`<${TelaSala} loja=${loja} soTreino=${soTreino} />`}
   <//>`;
 }
 

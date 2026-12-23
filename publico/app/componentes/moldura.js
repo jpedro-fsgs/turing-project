@@ -23,14 +23,13 @@ export function BotaoTema({ tema, trocarTema }) {
  *
  * @param {object} props
  * @param {Loja} props.loja
- * @param {'escuro' | 'claro'} props.tema
- * @param {() => void} props.trocarTema
+ * @param {Filho} props.botaoTema
  * @param {string} props.sair o que o botão de sair diz
  * @param {string} [props.aviso] se sair custa algo, o que se perde
  * @param {Filho} [props.lateral] o que a barra mostra antes da ajuda
  * @param {Filho} props.children
  */
-export function Moldura({ loja, tema, trocarTema, sair, aviso, lateral, children }) {
+export function Moldura({ loja, botaoTema, sair, aviso, lateral, children }) {
   const [aberta, setAberta] = useState(false);
   const [saindo, setSaindo] = useState(false);
   const botao = useRef(/** @type {HTMLButtonElement | null} */ (null));
@@ -91,7 +90,7 @@ export function Moldura({ loja, tema, trocarTema, sair, aviso, lateral, children
           <${Lembretes} />
         </div>
         <div class="lateral__fim">
-          <${BotaoTema} tema=${tema} trocarTema=${trocarTema} />
+          ${botaoTema}
           <button
             type="button"
             class="av-btn av-btn--fantasma"

@@ -3,6 +3,7 @@ import { createServer } from 'node:http';
 import test, { after, before, beforeEach } from 'node:test';
 import Anthropic from '@anthropic-ai/sdk';
 import { WebSocket } from 'ws';
+import { RespostaInutil } from '../publico/jogo/cerebro-modelo.js';
 import { comReserva } from '../publico/jogo/cerebro-reserva.js';
 import { medirEstilo } from '../publico/jogo/estilo.js';
 import { arrumarMensagem, pedirMensagem, pedirVoto } from '../publico/jogo/prompt.js';
@@ -10,7 +11,6 @@ import { CONFIG_PADRAO } from '../publico/jogo/regras.js';
 import { RelogioFalso } from '../publico/jogo/relogio.js';
 import { sorteioComSemente } from '../publico/jogo/sorteio.js';
 import {
-  RespostaInutil,
   conferirAcesso,
   criarCerebroClaude,
   explicar,

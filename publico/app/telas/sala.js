@@ -71,8 +71,8 @@ const REGRAS = [
   },
 ];
 
-/** @param {{ loja: Loja }} props */
-export function TelaSala({ loja }) {
+/** @param {{ loja: Loja, soTreino?: string }} props */
+export function TelaSala({ loja, soTreino }) {
   const { erro } = loja.jogo;
   const titulo = usarFocoInicial();
   const sala = /** @type {VistaSala} */ (loja.jogo.sala);
@@ -92,11 +92,11 @@ export function TelaSala({ loja }) {
             ${sala.jogando
               ? `Partida em andamento, na rodada ${sala.rodada}. Você entra na próxima.`
               : comando
-                ? 'Chame gente, acerte as regras e comece quando quiser'
+                ? `${soTreino ? 'Acerte' : 'Chame gente, acerte'} as regras e comece quando quiser`
                 : `Esperando ${quem?.nome ?? 'alguém'} começar a partida`}
           </p>
         </div>
-        <${Convite} codigo=${sala.codigo} />
+        ${!soTreino && html`<${Convite} codigo=${sala.codigo} />`}
       </header>
 
       <section aria-labelledby="titulo-gente">
@@ -303,10 +303,10 @@ function Privacidade({ sala }) {
     ${modelo
       ? html`A IA desta sala é o modelo <code>${modelo}</code>, da Anthropic, e lê o que todos
           escrevem.`
-      : 'A IA está sem modelo de linguagem e joga com frases prontas. Nada sai deste servidor.'}
+      : 'A IA está sem modelo de linguagem e joga com frases prontas. Nada do que se escreve sai do jogo.'}
     ${' '}
     ${sala.config.registrar
-      ? 'A partida fica gravada neste servidor sem os apelidos, para estudar como gente imita IA. Não escreva nada que identifique alguém.'
+      ? 'A partida fica gravada no servidor, sem os apelidos, para estudar como gente imita IA. Não escreva nada que identifique alguém.'
       : 'A partida não fica gravada.'}
   <//>`;
 }

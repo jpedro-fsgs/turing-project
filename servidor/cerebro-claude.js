@@ -1,29 +1,16 @@
 // @ts-check
 import Anthropic from '@anthropic-ai/sdk';
-import { acharIdentidade } from '../publico/jogo/cerebro-local.js';
-import { humanizar } from '../publico/jogo/estilo.js';
-import {
-  FORMATO_MENSAGEM,
-  FORMATO_VOTO,
-  SISTEMA,
-  arrumarMensagem,
-  pedirMensagem,
-  pedirVoto,
-} from '../publico/jogo/prompt.js';
+import { RespostaInutil, criarCerebroDeModelo } from '../publico/jogo/cerebro-modelo.js';
+import { SISTEMA } from '../publico/jogo/prompt.js';
 
 /**
  * @typedef {import('../publico/jogo/tipos.js').Cerebro} Cerebro
- * @typedef {import('../publico/jogo/tipos.js').Pedido} Pedido
  * @typedef {import('../publico/jogo/tipos.js').Sorteio} Sorteio
  * @typedef {{ chamadas: number, entrada: number, saida: number, cache: number }} Uso
  */
 
-/** O modelo respondeu, mas não com algo que sirva para jogar. */
-export class RespostaInutil extends Error {}
-
 /**
- * A IA do jogo, jogada pelo Claude. Falha com exceção: quem decide o que fazer
- * quando ela não responde é `comReserva`.
+ * A IA do jogo, jogada pelo Claude, pela API da Anthropic.
  *
  * @param {object} o
  * @param {Anthropic} o.cliente
@@ -34,11 +21,7 @@ export class RespostaInutil extends Error {}
  * @returns {Cerebro}
  */
 export function criarCerebroClaude({ cliente, modelo, esforco, sorteio, uso }) {
-  /**
-   * @param {string} conteudo
-   * @param {Record<string, unknown>} formato
-   * @param {Pedido} pedido
-   */
+  /** @type {import('../publico/jogo/cerebro-modelo.js').Perguntar} */
   async function perguntar(conteudo, formato, { sinal, prazo }) {
     uso.chamadas += 1;
     const resposta = await cliente.beta.messages.create(
@@ -66,38 +49,16 @@ export function criarCerebroClaude({ cliente, modelo, esforco, sorteio, uso }) {
     return { dados: lerJson(bloco.text), modelo: resposta.model };
   }
 
-  return {
-    async escrever(ctx, pedido) {
-      const r = await perguntar(pedirMensagem(ctx), FORMATO_MENSAGEM, pedido);
-      const mensagem = arrumarMensagem(r.dados.mensagem, ctx);
-      if (mensagem === '') throw new RespostaInutil('A mensagem veio vazia');
-      return {
-        mensagem: humanizar(mensagem, ctx.medidas, sorteio),
-        incompleta: r.dados.deixar_incompleta === true,
-        origem: r.modelo,
-      };
-    },
-
-    async votar(ctx, pedido) {
-      const { dados } = await perguntar(pedirVoto(ctx), FORMATO_VOTO, pedido);
-      const voto = typeof dados.voto === 'string' ? dados.voto : '';
-      if (ctx.semIaPossivel && /nenhuma/i.test(voto)) return { voto: 'nenhuma' };
-      const identidade = acharIdentidade(voto, ctx.outros);
-      if (!identidade) throw new RespostaInutil(`Voto em quem não está na sala: ${voto}`);
-      return { voto: identidade };
-    },
-  };
+  return criarCerebroDeModelo({ perguntar, sorteio });
 }
 
-/** @param {string} texto @returns {Record<string, unknown>} */
+/** @param {string} texto @returns {unknown} */
 function lerJson(texto) {
   try {
-    const dados = JSON.parse(texto);
-    if (dados && typeof dados === 'object') return dados;
+    return JSON.parse(texto);
   } catch {
-    // Cai no erro abaixo, que diz o que aconteceu sem repetir a resposta.
+    throw new RespostaInutil('A resposta não é JSON');
   }
-  throw new RespostaInutil('A resposta não é um objeto JSON');
 }
 
 /**

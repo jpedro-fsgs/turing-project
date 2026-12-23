@@ -159,8 +159,8 @@ function DaIa({ fim }) {
 /** @param {Fim['ias'][number]} ia */
 function origem({ mensagens, reservas }) {
   if (mensagens === 0 || reservas === 0) return '';
-  if (reservas === mensagens) return 'Jogou com frases prontas, sem modelo de linguagem.';
-  return `Em ${reservas} de ${contar(mensagens, 'mensagem', 'mensagens')} o modelo não respondeu a tempo, e saíram frases prontas.`;
+  if (reservas === mensagens) return 'Jogou só com frases prontas.';
+  return `Em ${reservas} de ${contar(mensagens, 'mensagem', 'mensagens')} o modelo não respondeu, e saíram frases prontas.`;
 }
 
 /** A partida de novo, agora com os nomes de verdade. @param {{ rodadas: RodadaAberta[] }} props */

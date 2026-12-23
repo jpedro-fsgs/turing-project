@@ -2,6 +2,7 @@
 .env
 .env.*
 dados
+demo
 node_modules
 testes
 docs

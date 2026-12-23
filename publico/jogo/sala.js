@@ -292,9 +292,13 @@ export class Sala {
     this.#difundir();
   }
 
-  /** Um humano contra a IA, com simulados de companhia, já começando. @param {IdJogador} id */
+  /**
+   * Um humano contra a IA, com simulados de companhia, já começando. Vai no ritmo
+   * calmo: quem treina está aprendendo, e a conversa anda assim que todos terminam.
+   * @param {IdJogador} id
+   */
   prepararTreino(id) {
-    this.tratar(id, { tipo: 'config', config: { rodadas: 3 } });
+    this.tratar(id, { tipo: 'config', config: { rodadas: 3, ritmo: 'calmo' } });
     for (let i = 0; i < SIMULADOS_NO_TREINO; i++) this.tratar(id, { tipo: 'adicionar-simulado' });
     this.tratar(id, { tipo: 'iniciar' });
   }

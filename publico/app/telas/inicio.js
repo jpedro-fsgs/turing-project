@@ -2,7 +2,6 @@
 import { LIMITE_NOME } from '../../jogo/regras.js';
 import { html, useEffect, useRef, useState } from '../../vendor/preact.js';
 import { Alerta, Icone, indice, usarFocoInicial } from '../componentes/basicos.js';
-import { BotaoTema } from '../componentes/moldura.js';
 import { Pontuacao } from '../componentes/regras.js';
 
 /**
@@ -26,14 +25,13 @@ const EXEMPLO = Object.freeze({
 /**
  * @param {object} props
  * @param {Loja} props.loja
- * @param {'escuro' | 'claro'} props.tema
- * @param {() => void} props.trocarTema
+ * @param {import('../../vendor/preact.js').Filho} props.botaoTema
  * @param {string} props.convite código que veio no endereço, ou vazio
  * @param {string} props.nomeSalvo
  * @param {(nome: string) => void} props.salvarNome
- * @param {boolean} [props.soTreino] na demonstração não há sala para convidar
+ * @param {string} [props.soTreino] na demonstração, quem joga como IA
  */
-export function TelaInicio({ loja, tema, trocarTema, convite, nomeSalvo, salvarNome, soTreino }) {
+export function TelaInicio({ loja, botaoTema, convite, nomeSalvo, salvarNome, soTreino }) {
   const { erro, fora } = loja.jogo;
   const titulo = usarFocoInicial(fora !== null);
   const [nome, setNome] = useState(nomeSalvo);
@@ -155,7 +153,7 @@ export function TelaInicio({ loja, tema, trocarTema, convite, nomeSalvo, salvarN
         </form>`}
 
         ${soTreino
-          ? html`<p class="av-campo__ajuda">${TREINO}</p>`
+          ? html`<p class="av-campo__ajuda">${TREINO}. ${soTreino}</p>`
           : html`<div class="inicio__outros">
               ${comConvite &&
               html`<button
@@ -227,7 +225,7 @@ export function TelaInicio({ loja, tema, trocarTema, convite, nomeSalvo, salvarN
     <footer class="inicio__rodape">
       <img class="av-so-escuro" src="img/assinatura-escuro.svg" alt="joão pedro gonçalves" height="20" />
       <img class="av-so-claro" src="img/assinatura-claro.svg" alt="joão pedro gonçalves" height="20" />
-      <${BotaoTema} tema=${tema} trocarTema=${trocarTema} />
+      ${botaoTema}
     </footer>
   </div>`;
 }
