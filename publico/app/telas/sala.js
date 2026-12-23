@@ -1,6 +1,6 @@
 // @ts-check
 import { OPCOES, RITMOS } from '../../jogo/regras.js';
-import { html, useEffect, useState } from '../../vendor/preact.js';
+import { html, useEffect, useRef, useState } from '../../vendor/preact.js';
 import { Alerta, Avatar, Icone, Toast, contar, usarFocoInicial } from '../componentes/basicos.js';
 
 /**
@@ -157,12 +157,16 @@ export function TelaSala({ loja }) {
 function Convite({ codigo }) {
   const [copiado, setCopiado] = useState(0);
   const [falhou, setFalhou] = useState(false);
+  /** @type {{ current: HTMLInputElement | null }} */
+  const campo = useRef(null);
   const link = new URL(`?sala=${codigo}`, document.baseURI).href;
   useEffect(() => {
     if (!copiado) return;
     const id = setTimeout(() => setCopiado(0), 5_000);
     return () => clearTimeout(id);
   }, [copiado]);
+  // O botão sai e o campo entra no lugar dele, já selecionado: basta copiar.
+  useEffect(() => campo.current?.focus(), [falhou]);
   const copiar = async () => {
     try {
       await navigator.clipboard.writeText(link);
@@ -177,6 +181,7 @@ function Convite({ codigo }) {
       <label class="av-campo__rotulo" for="link">Copie o endereço do convite</label>
       <input
         id="link"
+        ref=${campo}
         class="av-entrada av-entrada--mono"
         readonly
         value=${link}
