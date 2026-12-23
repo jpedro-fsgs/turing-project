@@ -34,8 +34,9 @@ export function limparRascunho(bruto) {
     .slice(0, LIMITE_TEXTO * 4)
     .toWellFormed()
     .normalize('NFC')
-    .replace(/[\t\n\r\u00a0]/g, ' ')
+    .replace(/[\t\n\r]/g, ' ')
     .replace(INVISIVEIS, '')
+    .replace(/\s+/g, ' ')
     .trimStart();
   return cortar(texto, LIMITE_TEXTO);
 }

@@ -276,7 +276,7 @@ export class Sala {
   /** O que só o anfitrião faz, e só entre partidas. @param {IdJogador} id @param {Record<string, unknown>} msg */
   #administrar(id, msg) {
     if (id !== this.#anfitriao) {
-      throw new Recusa('anfitriao', 'Só quem abriu a sala pode mudar isso.');
+      throw new Recusa('anfitriao', 'Só quem comanda a sala pode mudar isso.');
     }
     if (this.jogando) throw new Recusa('jogando', 'Espere a partida acabar para mudar a sala.');
     if (msg.tipo === 'config') {

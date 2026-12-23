@@ -1,0 +1,84 @@
+/* Alvorada Apps, tokens.json versão 5, em variáveis CSS. Gerado: mude no design system, não aqui. */
+:root {
+  --font-sans: Geologica, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, "SF Mono", monospace;
+  --font-display: "Funnel Display", Geologica, system-ui, sans-serif;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+  --radius-0: 0;
+  --radius-1: 2px;
+  --radius-2: 4px;
+  --radius-sol: 50%;
+  --controle-p: 28px;
+  --controle: 36px;
+  --controle-g: 44px;
+  --alvo-toque: 44px;
+  --sombra-nenhuma: none;
+}
+
+:root,
+[data-theme='escuro'] {
+  color-scheme: dark;
+  --fundo: #0E0E12;
+  --superficie: #16161C;
+  --superficie-baixa: #121217;
+  --superficie-hover: #1E1E26;
+  --linha: #2A2A33;
+  --linha-forte: #686775;
+  --texto: #ECECF1;
+  --texto-2: #B5B4C2;
+  --texto-3: #8E8D9C;
+  --primaria: #7058D6;
+  --primaria-hover: #5F47C4;
+  --sobre-primaria: #FFFFFF;
+  --primaria-eco: #2E2463;
+  --acento: #A596F2;
+  --primaria-suave: #231E3B;
+  --primaria-borda: #3D3566;
+  --sinal: #F23D5C;
+  --perigo: #F07186;
+  --perigo-hover: #F48C9D;
+  --sobre-perigo: #1A0A0E;
+  --perigo-suave: #36161E;
+  --aviso: #E8B04B;
+  --aviso-suave: #30250E;
+  --eco: 0 0 0 1px #454552, 3px 3px 0 0 #050507;
+  --eco-forte: 0 0 0 1px #454552, 6px 6px 0 0 #050507;
+  --foco: 0 0 0 2px #16161C, 0 0 0 4px #A596F2;
+}
+
+[data-theme='claro'] {
+  color-scheme: light;
+  --fundo: #F7F7F9;
+  --superficie: #FFFFFF;
+  --superficie-baixa: #F1F1F5;
+  --superficie-hover: #EDEDF2;
+  --linha: #E3E3EA;
+  --linha-forte: #8F8E9C;
+  --texto: #16151C;
+  --texto-2: #464553;
+  --texto-3: #6B6A7A;
+  --primaria: #5E44C2;
+  --primaria-hover: #4D35A8;
+  --sobre-primaria: #FFFFFF;
+  --primaria-eco: #3A2B8A;
+  --acento: #5E44C2;
+  --primaria-suave: #EEEBFA;
+  --primaria-borda: #CFC6F0;
+  --sinal: #CC1A40;
+  --perigo: #B4233F;
+  --perigo-hover: #961C33;
+  --sobre-perigo: #FFFFFF;
+  --perigo-suave: #FBEDF0;
+  --aviso: #8A5A00;
+  --aviso-suave: #FBF3E2;
+  --eco: 0 0 0 1px #C4C4CF, 3px 3px 0 0 #E3E3EA;
+  --eco-forte: 0 0 0 1px #C4C4CF, 6px 6px 0 0 #E3E3EA;
+  --foco: 0 0 0 2px #FFFFFF, 0 0 0 4px #5E44C2;
+}

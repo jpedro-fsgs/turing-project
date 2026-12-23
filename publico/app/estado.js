@@ -19,7 +19,7 @@ import { juntar } from '../../jogo/mencoes.js';
  * @property {number} saldo sugestões que restam
  * @property {number} deslocamento relógio daqui menos o do servidor, em ms
  * @property {{ codigo: string, mensagem: string, vez: number } | null} erro
- * @property {'removido' | 'saiu' | 'fechada' | null} fora
+ * @property {'removido' | 'saiu' | 'fechada' | 'expirou' | null} fora por que não está mais na sala
  */
 
 /** @type {Readonly<Rascunho>} */
@@ -103,17 +103,22 @@ export function aplicar(estado, msg, agora) {
       };
     }
 
-    case 'corrigir':
+    case 'corrigir': {
+      const { rascunho } = estado;
+      // Quem seguiu digitando enquanto a resposta vinha não perde as letras.
+      const aberto = !rascunho.cortada && !rascunho.encerrada;
+      const adiante = aberto && combina(rascunho.texto, msg);
       return {
         ...estado,
         saldo: msg.saldo,
         rascunho: {
-          ...estado.rascunho,
-          texto: msg.texto,
+          ...rascunho,
+          texto: adiante ? rascunho.texto : msg.texto,
           publicado: msg.publicado,
-          pronta: msg.pronta,
+          pronta: msg.pronta && (!adiante || rascunho.texto === msg.texto),
         },
       };
+    }
 
     case 'erro':
       return {
@@ -143,7 +148,15 @@ function conciliar(estado, partida) {
   if (!dele) return SEM_RASCUNHO;
   const mesma = chaveDaFala(estado.partida) === chaveDaFala(partida);
   const meu = estado.rascunho.texto;
-  const combina = meu.startsWith(dele.texto.slice(0, dele.publicado));
-  if (!mesma || dele.cortada || dele.encerrada || !combina) return dele;
+  if (!mesma || dele.cortada || dele.encerrada || !combina(meu, dele)) return dele;
   return { ...dele, texto: meu, pronta: dele.pronta && meu === dele.texto };
+}
+
+/**
+ * O texto da tela ainda pode valer: não mexe no que já foi publicado.
+ * @param {string} meu
+ * @param {{ texto: string, publicado: number }} dele
+ */
+function combina(meu, dele) {
+  return meu.startsWith(dele.texto.slice(0, dele.publicado));
 }
