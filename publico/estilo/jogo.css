@@ -343,6 +343,7 @@ dialog.av-modal::backdrop {
 .painel {
   position: relative;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
   padding: var(--space-4) var(--space-6);
   border-top: 1px solid var(--linha);
@@ -569,6 +570,7 @@ dialog.av-modal::backdrop {
 
 .escrita {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
   max-width: 720px;
 }
@@ -874,7 +876,16 @@ label.carta {
     overflow: hidden;
     clip-path: inset(50%);
   }
+  /* Se o texto ficaria espremido, o botão desce para a linha de baixo. */
+  .painel__linha {
+    flex-wrap: wrap;
+    gap: var(--space-3);
+  }
+  .painel__linha > :not(.av-btn) {
+    flex: 1 1 180px;
+  }
   .painel__linha .av-btn--g {
+    margin-left: auto;
     padding: 0 var(--space-4);
   }
   .escrita__terminar .so-largo {

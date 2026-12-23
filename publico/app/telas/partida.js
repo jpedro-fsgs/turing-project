@@ -110,9 +110,9 @@ function Voto({ loja, partida, escolha }) {
   const texto = !podeVotar
     ? 'Você chegou depois do começo e vota na próxima rodada'
     : voto !== null && !trocando
-      ? `Seu voto: ${nome(voto)}. Dá para trocar até a votação fechar`
+      ? `Seu voto: ${nome(voto)}. Ainda dá para trocar`
       : escolha
-        ? 'Ninguém fica sabendo em quem você votou até o fim da partida'
+        ? 'O voto é secreto até o fim da partida'
         : 'Escolha uma carta';
   return html`<div class="painel__linha">
     <div>

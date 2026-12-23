@@ -1,7 +1,7 @@
 // @ts-check
 import { LIMITE_NOME } from '../../../jogo/regras.js';
 import { html, useEffect, useRef, useState } from '../../vendor/preact.js';
-import { Alerta, Icone, indice } from '../componentes/basicos.js';
+import { Alerta, Icone, indice, usarFocoInicial } from '../componentes/basicos.js';
 import { BotaoTema } from '../componentes/moldura.js';
 import { Pontuacao } from '../componentes/regras.js';
 
@@ -35,6 +35,7 @@ const EXEMPLO = Object.freeze({
  */
 export function TelaInicio({ loja, tema, trocarTema, convite, nomeSalvo, salvarNome, soTreino }) {
   const { erro, fora } = loja.jogo;
+  const titulo = usarFocoInicial(fora !== null);
   const [nome, setNome] = useState(nomeSalvo);
   const [codigo, setCodigo] = useState(convite);
   const [pedido, setPedido] = useState(/** @type {string | null} */ (null));
@@ -98,7 +99,7 @@ export function TelaInicio({ loja, tema, trocarTema, convite, nomeSalvo, salvarN
       <header class="inicio__marca">
         <img class="av-so-escuro" src="img/marca-escuro.svg" alt="" width="56" height="56" />
         <img class="av-so-claro" src="img/marca-claro.svg" alt="" width="56" height="56" />
-        <h1>turing reverso<span class="sinal">.</span></h1>
+        <h1 ref=${titulo} tabindex="-1">turing reverso<span class="sinal">.</span></h1>
         <p>
           Todo mundo nesta conversa é gente, menos um. Descubra quem é a IA e, enquanto isso, faça os
           outros acharem que é você.

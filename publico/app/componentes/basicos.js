@@ -165,11 +165,12 @@ export const indice = (n) => String(n).padStart(2, '0');
 /**
  * Leva o foco ao título de uma tela que acabou de abrir. O botão que trouxe até
  * ela sumiu, e sem isso o leitor de tela recomeçaria do topo da página.
+ * @param {boolean} [vale] falso quando a página acabou de carregar
  */
-export function usarFocoInicial() {
+export function usarFocoInicial(vale = true) {
   const titulo = useRef(/** @type {HTMLElement | null} */ (null));
   useEffect(() => {
-    if (!document.querySelector('dialog[open]')) titulo.current?.focus({ preventScroll: true });
+    if (vale && !document.querySelector('dialog[open]')) titulo.current?.focus({ preventScroll: true });
   }, []);
   return titulo;
 }
