@@ -4,18 +4,21 @@ import { ABERTURAS, EMENDAS, PALAVRAS } from '../publico/jogo/conteudo/lexico.js
 import { REPLICAS } from '../publico/jogo/conteudo/replicas.js';
 import { PAPO_LIVRE, TEMAS } from '../publico/jogo/conteudo/temas.js';
 import { CRIATURAS } from '../publico/jogo/identidades.js';
-import { LIMITE_TEXTO } from '../publico/jogo/regras.js';
+import { LIMITE_TEXTO, MAX_HUMANOS, OPCOES } from '../publico/jogo/regras.js';
 import { limparRascunho, semAcento } from '../publico/jogo/texto.js';
 
 const semRepetir = (lista, nome) =>
   assert.equal(new Set(lista.map(semAcento)).size, lista.length, `repetição em ${nome}`);
 
-test('cada tema tem pergunta única e respostas dos dois tipos', () => {
+test('cada tema tem pergunta única e resposta para a mesa mais cheia, sem repetir', () => {
   semRepetir(TEMAS.map((t) => t.id), 'ids');
   semRepetir(TEMAS.map((t) => t.pergunta), 'perguntas');
+  // Uma pessoa, o resto da sala simulado e duas IAs sem modelo de linguagem.
+  const vozes = MAX_HUMANOS - 1 + 2;
   for (const t of TEMAS) {
     assert.ok(t.pergunta.endsWith('?'), t.pergunta);
-    assert.ok(t.naturais.length >= 5 && t.roboticas.length >= 4, t.id);
+    assert.ok(t.naturais.length >= 5 && t.roboticas.length >= 5, t.id);
+    assert.ok(t.naturais.length + t.roboticas.length >= vozes, t.id);
   }
 });
 
@@ -43,8 +46,15 @@ test('as réplicas citam o alvo uma vez, sem artigo antes', () => {
   }
 });
 
-test('há temas de sobra para a partida mais longa', () => {
-  assert.ok(TEMAS.length >= 7 * 4);
+test('só a réplica que cita leva um trecho do que o outro disse', () => {
+  for (const [tipo, frases] of Object.entries(REPLICAS)) {
+    for (const f of frases) assert.equal(f.split('{trecho}').length - 1, tipo === 'citar' ? 1 : 0, f);
+  }
+});
+
+test('há perguntas inéditas para uma noite de partidas na mesma sala', () => {
+  const maisLonga = Math.max(...OPCOES.rodadas);
+  assert.ok(TEMAS.length >= maisLonga * 10);
 });
 
 test('o vocabulário do autocomplete não se repete', () => {
