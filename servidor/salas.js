@@ -1,17 +1,18 @@
 // @ts-check
 import { WebSocket } from 'ws';
+import { CODIGO } from '../publico/jogo/regras.js';
 import { Recusa, Sala } from '../publico/jogo/sala.js';
+import { sortearCodigo } from '../publico/jogo/sorteio.js';
+import { limparCodigo } from '../publico/jogo/texto.js';
+import { mesmaSenha } from './senha.js';
 
 /**
  * @typedef {import('../publico/jogo/tipos.js').Cerebro} Cerebro
+ * @typedef {import('../publico/jogo/tipos.js').Elenco} Elenco
  * @typedef {import('../publico/jogo/tipos.js').InfoIA} InfoIA
  * @typedef {import('../publico/jogo/tipos.js').MensagemServidor} MensagemServidor
  * @typedef {import('../publico/jogo/registro.js').Registro} Registro
  */
-
-/** Consoantes sem par parecido: o código é para ditar em voz alta. */
-const LETRAS = 'BCDFGHJKLMNPQRSTVWXZ';
-const TAMANHO_CODIGO = 4;
 
 /** Folga para quem digita rápido, e pouco para quem quer entupir o servidor. */
 const RITMO = Object.freeze({ porSegundo: 30, reserva: 90 });
@@ -25,17 +26,21 @@ export class Salas {
   #salas = new Map();
   /** Conexão atual de cada jogador. @type {Map<string, WebSocket>} */
   #conexoes = new Map();
+  #fechando = false;
   #o;
 
   /**
    * @param {object} o
    * @param {number} o.maximo
+   * @param {import('./limites.js').Limites} o.limites
+   * @param {string | null} o.senha a que se pede para abrir uma sala; null não pede
    * @param {import('../publico/jogo/tipos.js').Relogio} o.relogio
    * @param {import('../publico/jogo/tipos.js').Sorteio} o.sorteio
    * @param {import('../publico/jogo/tipos.js').Tokenizador} o.tokenizador
    * @param {InfoIA} o.ia
    * @param {(reserva: Cerebro) => Cerebro} o.criarIA
-   * @param {((registro: Registro) => void) | null} o.gravar
+   * @param {() => Elenco | null} o.criarElenco
+   * @param {{ gravar: (registro: Registro) => void, dias: number } | null} o.registro
    * @param {(texto: string) => void} o.avisar
    */
   constructor(o) {
@@ -45,15 +50,26 @@ export class Salas {
   get resumo() {
     let pessoas = 0;
     for (const sala of this.#salas.values()) pessoas += sala.pessoas;
-    return { salas: this.#salas.size, pessoas };
+    return { salas: this.#salas.size, partidas: this.partidas, pessoas };
+  }
+
+  /** Quantas partidas estão andando. */
+  get partidas() {
+    return [...this.#salas.values()].filter((sala) => sala.jogando).length;
+  }
+
+  /** O servidor vai desligar: não abre sala nem partida, e avisa quem já está em uma. */
+  pararDeAbrir() {
+    this.#fechando = true;
+    for (const sala of this.#salas.values()) sala.avisarFechamento();
   }
 
   fecharTodas() {
-    for (const sala of [...this.#salas.values()]) sala.fechar();
+    for (const sala of [...this.#salas.values()]) sala.fechar('reinicio');
   }
 
-  /** @param {WebSocket} ws */
-  atender(ws) {
+  /** @param {WebSocket} ws @param {string | null} endereco de onde vem, ou null se não dá para saber */
+  atender(ws, endereco) {
     /** @type {Sala | null} */
     let sala = null;
     let id = '';
@@ -84,7 +100,7 @@ export class Salas {
           sala.tratar(id, msg);
           return;
         }
-        const entrou = this.#receber(msg);
+        const entrou = this.#receber(msg, endereco, ws);
         if (!entrou) return;
         ({ sala, id } = entrou);
         // A mesma pessoa em outra aba: a mais nova fica com o lugar.
@@ -114,13 +130,14 @@ export class Salas {
   /**
    * A primeira mensagem de uma conexão: abrir sala, treinar ou entrar numa.
    * @param {Record<string, unknown>} msg
+   * @param {string | null} endereco
+   * @param {WebSocket} ws
    */
-  #receber(msg) {
+  #receber(msg, endereco, ws) {
+    const { limites } = this.#o;
     if (msg.tipo === 'criar' || msg.tipo === 'treinar') {
-      if (this.#salas.size >= this.#o.maximo) {
-        throw new Recusa('servidor-cheio', 'O servidor está com todas as salas ocupadas. Tente daqui a pouco.');
-      }
-      const sala = this.#abrir();
+      this.#conferirSenha(msg.senha, endereco, ws);
+      const sala = this.#abrir(endereco);
       try {
         return { sala, ...sala.entrar({ nome: msg.nome }) };
       } catch (erro) {
@@ -129,24 +146,57 @@ export class Salas {
       }
     }
     if (msg.tipo === 'entrar') {
-      const codigo = typeof msg.codigo === 'string' ? msg.codigo.trim().toUpperCase() : '';
-      const sala = this.#salas.get(codigo);
+      const sala = this.#salas.get(limparCodigo(msg.codigo));
+      // Quem já tem lugar volta a ele, mesmo que alguém da mesma rede ande chutando códigos.
+      if (!sala?.reconhece(msg)) this.#conferirTentativas(endereco, ws);
       if (!sala) {
+        limites.errou(endereco, ws);
         throw new Recusa(
           'sala-inexistente',
           'Não há sala aberta com esse código. Confira as letras ou crie uma sala.',
         );
       }
-      return { sala, ...sala.entrar({ nome: msg.nome, ficha: msg.ficha }) };
+      return { sala, ...sala.entrar({ nome: msg.nome, ficha: msg.ficha, cadeira: msg.cadeira }) };
     }
     return null;
   }
 
-  #abrir() {
-    const { relogio, sorteio, tokenizador, ia, criarIA, gravar } = this.#o;
+  /** @param {unknown} dada @param {string | null} endereco @param {WebSocket} ws */
+  #conferirSenha(dada, endereco, ws) {
+    const { senha, limites } = this.#o;
+    if (senha === null) return;
+    if (typeof dada !== 'string' || dada === '') {
+      throw new Recusa('senha', 'Este servidor pede uma senha para abrir salas. Quem cuida dele sabe qual é.');
+    }
+    this.#conferirTentativas(endereco, ws);
+    if (mesmaSenha(dada, senha)) return;
+    limites.errou(endereco, ws);
+    throw new Recusa('senha', 'A senha não é essa. Confira e tente de novo.');
+  }
+
+  /** @param {string | null} endereco @param {WebSocket} ws */
+  #conferirTentativas(endereco, ws) {
+    if (!this.#o.limites.bloqueado(endereco, ws)) return;
+    throw new Recusa('tentativas', 'Foram muitas tentativas erradas. Espere uns minutos e tente de novo.');
+  }
+
+  /** @param {string | null} endereco */
+  #abrir(endereco) {
+    const { maximo, limites, relogio, sorteio, tokenizador, ia, criarIA, criarElenco, registro, avisar } =
+      this.#o;
+    if (this.#fechando) {
+      throw new Recusa('fechando', 'O servidor vai reiniciar. Tente de novo daqui a um minuto.');
+    }
+    if (this.#salas.size >= maximo) {
+      throw new Recusa('servidor-cheio', 'O servidor está com todas as salas ocupadas. Tente daqui a pouco.');
+    }
+    const desocupar = limites.ocuparSala(endereco);
+    if (!desocupar) {
+      throw new Recusa('salas-demais', 'Já há muitas salas abertas da sua rede. Feche uma antes de abrir outra.');
+    }
     let codigo;
     do {
-      codigo = Array.from({ length: TAMANHO_CODIGO }, () => sorteio.escolher([...LETRAS])).join('');
+      codigo = sortearCodigo(sorteio, CODIGO.letras, CODIGO.tamanho);
     } while (this.#salas.has(codigo));
     const sala = new Sala({
       codigo,
@@ -155,14 +205,20 @@ export class Salas {
       tokenizador,
       ia,
       criarIA,
-      gravar,
+      criarElenco,
+      registro,
+      fechando: () => this.#fechando,
+      aoFalhar: (erro) => avisar(`Defeito na sala ${codigo}: ${erro instanceof Error ? erro.stack : erro}`),
       enviar: (id, msg) => {
         const ws = this.#conexoes.get(id);
         if (!ws) return;
         mandar(ws, msg);
         if (msg.tipo === 'fora') this.#conexoes.delete(id);
       },
-      aoFechar: () => this.#salas.delete(codigo),
+      aoFechar: () => {
+        this.#salas.delete(codigo);
+        desocupar();
+      },
     });
     this.#salas.set(codigo, sala);
     return sala;

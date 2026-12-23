@@ -4,6 +4,8 @@
 /** @typedef {import('./tipos.js').Identidade} Identidade */
 /** @typedef {import('./tipos.js').MapaObservador} MapaObservador */
 /** @typedef {import('./tipos.js').Sorteio} Sorteio */
+/** @typedef {import('./tipos.js').Trecho} Trecho */
+/** @typedef {import('./tipos.js').TrechoVisto} TrechoVisto */
 
 /**
  * As criaturas que emprestam nome e desenho. Uma palavra cada, para a menção
@@ -71,4 +73,27 @@ export function verComo(mapa, observador, jogador) {
   const identidade = mapa.porJogador.get(jogador);
   if (!identidade) throw new Error('Jogador fora do mapa deste observador');
   return identidade;
+}
+
+/**
+ * @param {MapaObservador} mapa
+ * @param {IdJogador} observador
+ * @param {Trecho} trecho
+ * @returns {TrechoVisto}
+ */
+export function traduzirTrecho(mapa, observador, trecho) {
+  if ('texto' in trecho) return { texto: trecho.texto };
+  return { mencao: verComo(mapa, observador, trecho.mencao) };
+}
+
+/**
+ * Uma mensagem em texto corrido, com os nomes que o observador vê.
+ * @param {MapaObservador} mapa
+ * @param {IdJogador} observador
+ * @param {readonly Trecho[]} trechos
+ */
+export function lerComo(mapa, observador, trechos) {
+  return trechos
+    .map((t) => ('texto' in t ? t.texto : `@${nomeDa(verComo(mapa, observador, t.mencao))}`))
+    .join('');
 }

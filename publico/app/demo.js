@@ -1,7 +1,6 @@
 // @ts-check
-import { RespostaInutil, criarCerebroDeModelo } from '../jogo/cerebro-modelo.js';
-import { comReserva } from '../jogo/cerebro-reserva.js';
-import { SISTEMA } from '../jogo/prompt.js';
+import { RespostaInutil, criarCerebroDeModelo, criarElencoDeModelo } from '../jogo/cerebro-modelo.js';
+import { comReserva, elencoComPrazo } from '../jogo/cerebro-reserva.js';
 import { relogioReal } from '../jogo/relogio.js';
 import { sorteioSeguro } from '../jogo/sorteio.js';
 import { criarTokenizador } from '../jogo/tokenizador.js';
@@ -82,10 +81,10 @@ async function pedirClaude() {
 }
 
 /** @param {Sample} sample @returns {import('../jogo/cerebro-modelo.js').Perguntar} */
-const perguntarPor = (sample) => async (conteudo, formato, { sinal }) => {
+const perguntarPor = (sample) => async ({ sistema, memoria, agora }, formato, { sinal }) => {
   if (!ia.modelo) throw new RespostaInutil('O Claude não está disponível');
   const formatoPedido = `Responda logo, sem análise longa: o tempo da rodada está correndo. Responda só com um objeto JSON que siga este esquema:\n${JSON.stringify(formato)}`;
-  const dados = await sample.json([SISTEMA, conteudo, formatoPedido].join('\n\n'), {
+  const dados = await sample.json([sistema, ...memoria, agora, formatoPedido].join('\n\n'), {
     signal: sinal,
     cache: false,
   });
@@ -96,24 +95,24 @@ const perguntarPor = (sample) => async (conteudo, formato, { sinal }) => {
 async function preparar() {
   const [{ default: ranks }, sample] = await Promise.all([buscarVocabulario(), pedirClaude()]);
   ia.modelo = sample && 'claude';
+  const casa = {
+    relogio: relogioReal,
+    aoFalhar(/** @type {unknown} */ erro) {
+      const { code } = /** @type {{ code?: string }} */ (erro);
+      if (code && SEM_VOLTA.has(code)) ia.modelo = null;
+    },
+  };
+  const modelo = sample && { perguntar: perguntarPor(sample), sorteio };
   return {
     relogio: relogioReal,
     sorteio,
     tokenizador: criarTokenizador(ranks),
     ia,
     /** @param {import('../jogo/tipos.js').Cerebro} reserva */
-    criarIA(reserva) {
-      if (!sample || !ia.modelo) return reserva;
-      return comReserva({
-        principal: criarCerebroDeModelo({ perguntar: perguntarPor(sample), sorteio }),
-        reserva,
-        relogio: relogioReal,
-        aoFalhar(erro) {
-          const { code } = /** @type {{ code?: string }} */ (erro);
-          if (code && SEM_VOLTA.has(code)) ia.modelo = null;
-        },
-      });
-    },
+    criarIA: (reserva) =>
+      modelo ? comReserva({ principal: criarCerebroDeModelo(modelo), reserva, ...casa }) : reserva,
+    criarElenco: () =>
+      modelo ? elencoComPrazo({ principal: criarElencoDeModelo(modelo), ...casa }) : null,
   };
 }
 
@@ -149,7 +148,7 @@ buscarVocabulario().catch(() => {});
 document.addEventListener('touchstart', () => {}, { passive: true });
 
 montar(/** @type {Element} */ (document.querySelector('#app')), {
-  loja: new Loja({ abrirCanal, guarda: { ler: () => null, gravar() {} } }),
+  loja: new Loja({ abrirCanal, guarda: { ler: () => null, gravar() {}, cadeira: () => undefined } }),
   memoria: criarMemoria(() => localStorage),
   convite: '',
   soTreino: claude

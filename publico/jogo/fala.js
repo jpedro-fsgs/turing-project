@@ -36,8 +36,10 @@ export class Fala {
   trechos = [];
   /** Palavras aceitas do autocomplete. @type {string[]} */
   sugestoes = [];
-  /** O agente deixou incompleta de propósito. */
+  /** O agente deixou incompleta de propósito, ou não escreveu de propósito. */
   blefe = false;
+  /** Quem comanda a sala apagou. */
+  removida = false;
   /** Quem escreveu, se foi um agente. @type {string | null} */
   origem = null;
 
@@ -113,6 +115,22 @@ export class Fala {
     this.tokens += unidade.custo;
     juntar(this.trechos, unidade.trecho);
     return unidade;
+  }
+
+  /** Some com a mensagem. O texto sai daqui também, para nada o guardar. */
+  apagar() {
+    this.texto = '';
+    this.publicado = 0;
+    this.marcas = [];
+    this.tokens = 0;
+    this.trechos = [];
+    this.sugestoes = [];
+    this.pronta = false;
+    this.cortada = false;
+    this.blefe = false;
+    this.encerrada = true;
+    this.silencio = true;
+    this.removida = true;
   }
 
   /** O que foi publicado, com os nomes que o autor usou. */

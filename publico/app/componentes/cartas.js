@@ -1,8 +1,10 @@
 // @ts-check
 import { nomeDa } from '../../jogo/identidades.js';
 import { html } from '../../vendor/preact.js';
-import { Avatar, contar } from './basicos.js';
-import { Corpo } from './conversa.js';
+import { contar } from '../texto.js';
+import { Avatar } from './basicos.js';
+import { Corpo } from './mensagem.js';
+import { BotaoModerar } from './moderar.js';
 
 /**
  * @typedef {import('../../jogo/tipos.js').Identidade} Identidade
@@ -19,52 +21,56 @@ function Dito({ partida, autor }) {
 }
 
 /**
- * Uma carta por suspeito, com o que ele disse. Aqui se escolhe em quem votar.
+ * Uma carta por suspeito, com o que ele disse. Aqui se escolhe em quem votar. Quem
+ * só assiste vê as mesmas cartas, sem ter o que marcar.
  *
  * @param {object} props
  * @param {VistaPartida} props.partida
  * @param {string | null} props.escolha
  * @param {(em: string) => void} props.escolher
+ * @param {(quem: Identidade | 'voce') => void} [props.moderar] só para quem comanda a sala
  */
-export function CartasDeVoto({ partida, escolha, escolher }) {
-  const surpresa = partida.config.ias === 'surpresa';
-  return html`<fieldset class="cartas" disabled=${!partida.podeVotar}>
-    <legend class="escondido">Quem é a IA</legend>
-    ${partida.outros.map(
-      (n) => html`<label key=${n} class="av-card av-card--compacto carta ${escolha === n ? 'av-selecionado carta--marcada' : ''}">
-        <span class="carta__topo">
-          <${Avatar} quem=${n} />
-          <strong class="av-card__titulo">${nomeDa(n)}</strong>
-          <span class="av-escolha">
-            <input
-              type="radio"
-              name="voto"
-              value=${n}
-              checked=${escolha === n}
-              onChange=${() => escolher(n)}
-            />
-          </span>
-        </span>
-        <${Dito} partida=${partida} autor=${n} />
-      </label>`,
-    )}
-    ${surpresa &&
-    html`<label class="av-card av-card--compacto carta ${escolha === 'nenhuma' ? 'av-selecionado carta--marcada' : ''}">
+export function CartasDeVoto({ partida, escolha, escolher, moderar }) {
+  const { podeVotar, outros, config } = partida;
+  const carta = (/** @type {string} */ n, /** @type {unknown} */ nome, /** @type {unknown} */ corpo) =>
+    html`<${podeVotar ? 'label' : 'div'}
+      class="av-card av-card--compacto carta ${escolha === n ? 'av-selecionado carta--marcada' : ''}"
+    >
       <span class="carta__topo">
-        <strong class="av-card__titulo">Nenhuma IA</strong>
-        <span class="av-escolha">
+        ${nome}
+        ${podeVotar &&
+        html`<span class="av-escolha">
           <input
             type="radio"
             name="voto"
-            value="nenhuma"
-            checked=${escolha === 'nenhuma'}
-            onChange=${() => escolher('nenhuma')}
+            value=${n}
+            checked=${escolha === n}
+            onChange=${() => escolher(n)}
           />
-        </span>
+        </span>`}
       </span>
-      <span class="carta__dito apoio">Nesta rodada só tem gente na mesa</span>
-    </label>`}
-  </fieldset>`;
+      ${corpo}
+    <//>`;
+  return html`<${podeVotar ? 'fieldset' : 'div'} class="cartas">
+    ${podeVotar && html`<legend class="escondido">Quem é a IA</legend>`}
+    ${outros.map(
+      (n) => html`<div key=${n} class="carta-caixa">
+        ${carta(
+          n,
+          html`<${Avatar} quem=${n} /><strong class="av-card__titulo">${nomeDa(n)}</strong>`,
+          html`<${Dito} partida=${partida} autor=${n} />`,
+        )}
+        ${moderar && html`<${BotaoModerar} quem=${n} abrir=${moderar} />`}
+      </div>`,
+    )}
+    ${podeVotar &&
+    config.ias === 'surpresa' &&
+    carta(
+      'nenhuma',
+      html`<strong class="av-card__titulo">Nenhuma IA</strong>`,
+      html`<span class="carta__dito apoio">Nesta rodada só tem gente na mesa</span>`,
+    )}
+  <//>`;
 }
 
 /**
@@ -78,10 +84,10 @@ export function CartasViradas({ partida, revelacao }) {
   const ordem = [...partida.outros, ...(votos.has('voce') ? ['voce'] : [])];
   return html`<ul class="cartas">
     ${ordem.map((n) => {
+      const saiu = revelacao.eliminado === n;
       const eraIa = revelacao.ias
         ? revelacao.ias.includes(n)
-        : revelacao.eliminado === n && revelacao.eliminadoEraIa;
-      const saiu = revelacao.eliminado === n;
+        : revelacao.poupada === n || (saiu && revelacao.eliminadoEraIa);
       const recebidos = votos.get(n) ?? 0;
       return html`<li
         key=${n}

@@ -1,55 +1,66 @@
 // @ts-check
 import Anthropic from '@anthropic-ai/sdk';
-import { RespostaInutil, criarCerebroDeModelo } from '../publico/jogo/cerebro-modelo.js';
-import { SISTEMA } from '../publico/jogo/prompt.js';
+import { RespostaInutil } from '../publico/jogo/cerebro-modelo.js';
 
 /**
- * @typedef {import('../publico/jogo/tipos.js').Cerebro} Cerebro
- * @typedef {import('../publico/jogo/tipos.js').Sorteio} Sorteio
- * @typedef {{ chamadas: number, entrada: number, saida: number, cache: number }} Uso
+ * O que já se gastou, em tokens. `lidos` e `gravados` são da memória de prompt da
+ * API: lidos custam uma fração do preço, gravados um pouco mais que ele.
+ * @typedef {{ chamadas: number, entrada: number, saida: number, lidos: number, gravados: number }} Uso
  */
 
+const CURTO_PRAZO = Object.freeze({ type: /** @type {const} */ ('ephemeral') });
+
 /**
- * A IA do jogo, jogada pelo Claude, pela API da Anthropic.
+ * Leva as perguntas do jogo ao Claude, pela API da Anthropic.
  *
  * @param {object} o
  * @param {Anthropic} o.cliente
  * @param {string} o.modelo
  * @param {'low' | 'medium' | 'high'} o.esforco
- * @param {Sorteio} o.sorteio
  * @param {Uso} o.uso somado a cada chamada
- * @returns {Cerebro}
+ * @returns {import('../publico/jogo/cerebro-modelo.js').Perguntar}
  */
-export function criarCerebroClaude({ cliente, modelo, esforco, sorteio, uso }) {
-  /** @type {import('../publico/jogo/cerebro-modelo.js').Perguntar} */
-  async function perguntar(conteudo, formato, { sinal, prazo }) {
+export function perguntarAoClaude({ cliente, modelo, esforco, uso }) {
+  return async function perguntar({ sistema, memoria, agora }, formato, { sinal, prazo }) {
     uso.chamadas += 1;
     const resposta = await cliente.beta.messages.create(
       {
         model: modelo,
-        // O raciocínio do modelo sai daqui também; a mensagem em si é curta.
-        max_tokens: 4_000,
+        // O raciocínio do modelo sai daqui também; as mensagens em si são curtas.
+        max_tokens: 8_000,
         betas: ['server-side-fallback-2026-07-01'],
         // Se o modelo recusar por engano, outro responde na mesma chamada.
         fallbacks: 'default',
         output_config: { effort: esforco, format: { type: 'json_schema', schema: formato } },
-        system: [{ type: 'text', text: SISTEMA, cache_control: { type: 'ephemeral' } }],
-        messages: [{ role: 'user', content: conteudo }],
+        system: [{ type: 'text', text: sistema, cache_control: CURTO_PRAZO }],
+        messages: [
+          {
+            role: 'user',
+            content: [
+              // As rodadas passadas não mudam mais: a próxima chamada aproveita a leitura.
+              ...memoria.map((text, i) => ({
+                type: /** @type {const} */ ('text'),
+                text,
+                ...(i === memoria.length - 1 && { cache_control: CURTO_PRAZO }),
+              })),
+              { type: 'text', text: agora },
+            ],
+          },
+        ],
       },
       { timeout: Math.max(1_000, prazo), maxRetries: 1, signal: sinal },
     );
     uso.entrada += resposta.usage.input_tokens;
     uso.saida += resposta.usage.output_tokens;
-    uso.cache += resposta.usage.cache_read_input_tokens ?? 0;
+    uso.lidos += resposta.usage.cache_read_input_tokens ?? 0;
+    uso.gravados += resposta.usage.cache_creation_input_tokens ?? 0;
     if (resposta.stop_reason !== 'end_turn') {
       throw new RespostaInutil(`O modelo parou com ${resposta.stop_reason}`);
     }
     const bloco = resposta.content.find((b) => b.type === 'text');
     if (!bloco) throw new RespostaInutil('A resposta veio sem texto');
     return { dados: lerJson(bloco.text), modelo: resposta.model };
-  }
-
-  return criarCerebroDeModelo({ perguntar, sorteio });
+  };
 }
 
 /** @param {string} texto @returns {unknown} */
@@ -62,8 +73,7 @@ function lerJson(texto) {
 }
 
 /**
- * Descobre, na partida do servidor, se dá para jogar com o Claude. Consultar o
- * modelo não gasta tokens.
+ * Descobre se dá para jogar com o Claude. Consultar o modelo não gasta tokens.
  *
  * @param {Anthropic} cliente
  * @param {string} modelo

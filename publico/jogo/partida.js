@@ -1,12 +1,22 @@
 // @ts-check
 import { TEMAS } from './conteudo/temas.js';
 import { Digitador } from './digitador.js';
-import { medirEstilo } from './estilo.js';
+import { medirEstilo, sortearJeito } from './estilo.js';
 import { Fala } from './fala.js';
-import { nomeDa, sortearMapa, verComo } from './identidades.js';
+import { lerComo, nomeDa, sortearMapa, traduzirTrecho, verComo } from './identidades.js';
+import { separarMencoes } from './mencoes.js';
+import { lembrar, lembrarComoAgente } from './passado.js';
 import { montarFim, totalDe } from './placar.js';
 import { contarVotos, maisVotado, pontuarRodada } from './pontuacao.js';
-import { LIMITE_TEXTO, RITMOS, TEMPOS, sugestoesPorPartida, tempoEscrita } from './regras.js';
+import {
+  LIMITE_TEXTO,
+  RITMOS,
+  TEMPOS,
+  pontosPorAcerto,
+  sugestoesPorPartida,
+  tempoEscrita,
+  vidasExtras,
+} from './regras.js';
 import { aplicarSugestao } from './sugestoes.js';
 
 /**
@@ -14,9 +24,12 @@ import { aplicarSugestao } from './sugestoes.js';
  * @typedef {import('./tipos.js').Cerebro} Cerebro
  * @typedef {import('./tipos.js').Config} Config
  * @typedef {import('./tipos.js').Contexto} Contexto
+ * @typedef {import('./tipos.js').ContextoDoElenco} ContextoDoElenco
+ * @typedef {import('./tipos.js').Elenco} Elenco
  * @typedef {import('./tipos.js').Fase} Fase
  * @typedef {import('./tipos.js').IdJogador} IdJogador
  * @typedef {import('./tipos.js').Identidade} Identidade
+ * @typedef {import('./tipos.js').Jeito} Jeito
  * @typedef {import('./tipos.js').MapaObservador} MapaObservador
  * @typedef {import('./tipos.js').Mensagem} Mensagem
  * @typedef {import('./tipos.js').MotivoFim} MotivoFim
@@ -26,10 +39,10 @@ import { aplicarSugestao } from './sugestoes.js';
  * @typedef {import('./tipos.js').Relogio} Relogio
  * @typedef {import('./tipos.js').RespostaTexto} RespostaTexto
  * @typedef {import('./tipos.js').ResultadoRodada} ResultadoRodada
+ * @typedef {import('./tipos.js').RodadaPassada} RodadaPassada
  * @typedef {import('./tipos.js').Sorteio} Sorteio
  * @typedef {import('./tipos.js').Tema} Tema
  * @typedef {import('./tipos.js').Tokenizador} Tokenizador
- * @typedef {import('./tipos.js').Trecho} Trecho
  * @typedef {import('./tipos.js').VistaPartida} VistaPartida
  */
 
@@ -42,15 +55,33 @@ import { aplicarSugestao } from './sugestoes.js';
  * @property {IdJogador[]} banco humanos que cederam o lugar a uma IA
  * @property {IdJogador[]} votantes
  * @property {Map<IdJogador, MapaObservador>} mapas
+ * @property {Map<IdJogador, Jeito>} jeitos como cada agente escreve nesta rodada
+ * @property {Map<IdJogador, string>} planos quem cada agente decidiu ser nesta rodada
+ * @property {Set<IdJogador>} fingem simulados que tentam se passar por IA
  * @property {Map<IdJogador, Fala>[]} falas
  * @property {Map<IdJogador, Alvo>} votos
  * @property {Set<IdJogador>} continuaram
+ * @property {Set<IdJogador>} tirados quem o anfitrião tirou nesta rodada
  * @property {ResultadoRodada | null} resultado
  */
 
-/** Segundos que sobram ao agente para digitar depois que a resposta chega. */
+/** Tempo que sobra ao agente para digitar depois que a resposta chega, em ms. */
 const TEMPO_DE_DIGITAR = 7_000;
+/** Mesmo com tempo de sobra, não se espera mais que isto por um modelo. */
+const PRAZO_MAXIMO = 30_000;
 const VAZIO = Object.freeze({ mensagem: '', incompleta: false, origem: 'nada' });
+
+/** Letras por segundo de quem digita bem no celular, e letras num token de conversa. */
+const DIGITACAO = 5.2;
+const LETRAS_POR_TOKEN = 3.6;
+
+/** Com que frequência um simulado se distrai e não escreve nada. */
+const DISTRACAO = 0.035;
+/** Por mais calada que a sala seja, a IA fala na maioria das vezes. */
+const DISTRACAO_MAXIMA = 0.25;
+
+/** Quem escreve pelos simulados vê a mesa com nomes só dele, como qualquer observador. */
+const ELENCO = 'elenco';
 
 /**
  * Uma partida, do sorteio da primeira rodada ao placar. Não sabe de rede: a
@@ -75,9 +106,11 @@ export class Partida {
   #sorteio;
   #tokenizador;
   #cerebroDe;
+  #elenco;
   #aoMudar;
   #aoPublicar;
   #aoFecharRodada;
+  #aoFalhar;
 
   /** @type {Rodada} */
   #rodada = /** @type {any} */ (null);
@@ -88,8 +121,12 @@ export class Partida {
   #cancelarPrazo = null;
   /** @type {(() => void) | null} */
   #cancelarAdiantar = null;
+  /** Quem chegou com a partida andando e só assiste. @type {Set<IdJogador>} */
+  #plateia = new Set();
   /** @type {Set<IdJogador>} */
   #eliminados = new Set();
+  /** Quantas vezes a sala ainda precisa achar uma IA antes de ela sair. */
+  #vidas;
   /** @type {Map<IdJogador, number>} */
   #saldos = new Map();
   /** @type {Tema[]} */
@@ -113,19 +150,28 @@ export class Partida {
    * @param {Sorteio} o.sorteio
    * @param {Tokenizador} o.tokenizador
    * @param {(p: Participante) => Cerebro} o.cerebroDe quem joga por uma IA ou por um simulado
+   * @param {Elenco | null} [o.elenco] quem escreve por todos os simulados de uma vez, se houver
    * @param {ReadonlySet<string>} [o.temasVistos] temas que a sala já jogou, para ficarem no fim
    * @param {() => void} o.aoMudar as vistas mudaram
    * @param {(lote: Publicacao[]) => void} o.aoPublicar saíram tokens
    * @param {(resultado: ResultadoRodada) => void} [o.aoFecharRodada]
+   * @param {(erro: unknown) => void} [o.aoFalhar] defeito do jogo numa tarefa que ninguém espera
    */
   constructor(o) {
     this.#config = o.config;
+    this.#vidas = vidasExtras(o.config);
     this.#relogio = o.relogio;
     this.#sorteio = o.sorteio;
     this.#tokenizador = o.tokenizador;
     this.#aoMudar = o.aoMudar;
     this.#aoPublicar = o.aoPublicar;
     this.#aoFecharRodada = o.aoFecharRodada ?? (() => {});
+    this.#elenco = o.elenco ?? null;
+    this.#aoFalhar =
+      o.aoFalhar ??
+      ((/** @type {unknown} */ erro) => {
+        throw erro;
+      });
     const quantas = o.config.ias === 'surpresa' ? 2 : o.config.ias;
     /** @type {Participante[]} */
     const ias = Array.from({ length: quantas }, (_, i) => ({
@@ -152,6 +198,39 @@ export class Partida {
 
   iniciar() {
     this.#abrirRodada(1);
+  }
+
+  /** Ninguém sabe quantas IAs há, então nada pode mudar conforme haja ou não. */
+  get #surpresa() {
+    return this.#config.ias === 'surpresa';
+  }
+
+  /**
+   * Quem chega no meio vê a partida, com nomes só dele, sem escrever nem votar.
+   * @param {IdJogador} id
+   */
+  assistir(id) {
+    if (this.participa(id) || this.fase === 'fim') return;
+    this.#plateia.add(id);
+    const { mapas, escritores } = this.#rodada;
+    mapas.set(id, sortearMapa(id, escritores, this.#sorteio));
+  }
+
+  /** @param {IdJogador} id */
+  deixarDeAssistir(id) {
+    this.#plateia.delete(id);
+  }
+
+  /** Quem comanda a sala desistiu no meio. O replay mostra até onde se chegou. */
+  encerrar() {
+    if (this.fase === 'fim' || this.#parada) return;
+    const falas = this.fase === 'escrita' ? this.#rodada.falas.slice(0, -1) : this.#rodada.falas;
+    if (!this.#rodada.resultado && falas.length > 0) {
+      const resultado = this.#resultar({ falas: falas.map(emMensagens), interrompida: true });
+      this.historico.push(resultado);
+      this.#aoFecharRodada(resultado);
+    }
+    this.#encerrar('encerrada');
   }
 
   /** Larga tudo: nenhum temporizador nem pedido à IA fica para trás. */
@@ -230,12 +309,68 @@ export class Partida {
     return true;
   }
 
+  /**
+   * Quem está por trás de um nome que o observador vê. É para a sala agir: a
+   * resposta nunca volta a quem perguntou. Os nomes mudam a cada rodada, então um
+   * pedido que fala de outra rodada não vale: acertaria outra pessoa.
+   * @param {IdJogador} observador
+   * @param {unknown} identidade
+   * @param {unknown} rodada a que estava na tela de quem pediu
+   */
+  quemE(observador, identidade, rodada) {
+    if (rodada !== this.#rodada.numero) return null;
+    if (identidade === 'voce') return observador;
+    const alvo = this.#alvoDe(observador, identidade);
+    return alvo === null || alvo === 'nenhuma' ? null : alvo;
+  }
+
+  /**
+   * Apaga uma mensagem desta rodada, ou todas as de alguém, para todo mundo e da
+   * memória da partida. Vale para gente e para agente, então não diz quem é quem.
+   * @param {IdJogador} autor
+   * @param {number} [numero] a fala, a partir de 1
+   */
+  apagar(autor, numero) {
+    const { falas, resultado } = this.#rodada;
+    const publicadas = this.fase === 'escrita' ? falas.length - 1 : falas.length;
+    let mudou = false;
+    for (let i = 0; i < publicadas; i++) {
+      const fala = falas[i].get(autor);
+      if (!fala || fala.removida || (numero !== undefined && numero !== i + 1)) continue;
+      fala.apagar();
+      const guardada = resultado?.falas[i].find((m) => m.autor === autor);
+      if (guardada) Object.assign(guardada, emMensagem(fala));
+      mudou = true;
+    }
+    if (mudou) this.#aoMudar();
+    return mudou;
+  }
+
+  /**
+   * Cala alguém até o fim da rodada e apaga o que escreveu, inclusive o que está
+   * escrevendo. Com a IA acontece o mesmo que com uma pessoa, senão tirar alguém
+   * seria um jeito de descobrir quem é ela. Na rodada seguinte ela volta à mesa,
+   * com outro nome; a pessoa, a sala já terá tirado.
+   * @param {IdJogador} id
+   */
+  tirar(id) {
+    if (this.fase === 'fim' || !this.#rodada.escritores.includes(id)) return;
+    this.#rodada.tirados.add(id);
+    this.#respostas.delete(id);
+    this.#digitadores.get(id)?.parar();
+    if (this.fase === 'escrita') this.#falasAtuais().get(id)?.apagar();
+    if (!this.apagar(id)) this.#aoMudar();
+    this.#talvezAdiantar();
+    this.#talvezFecharVotacao();
+  }
+
   /** @param {IdJogador} id @param {boolean} presente */
   definirPresenca(id, presente) {
     const p = this.#participantes.get(id);
     if (!p || p.presente === presente || this.#parada) return;
     p.presente = presente;
     if (presente) return;
+    this.#digitadores.get(id)?.parar();
     // Quem caiu não segura os outros.
     if (this.fase === 'escrita') this.#talvezAdiantar();
     if (this.fase === 'votacao') this.#talvezFecharVotacao();
@@ -250,7 +385,7 @@ export class Partida {
 
   /** @param {IdJogador} id @param {unknown} identidade @returns {Alvo | null} */
   #alvoDe(id, identidade) {
-    if (identidade === 'nenhuma') return this.#config.ias === 'surpresa' ? 'nenhuma' : null;
+    if (identidade === 'nenhuma') return this.#surpresa ? 'nenhuma' : null;
     if (typeof identidade !== 'string') return null;
     return this.#mapaDe(id).porIdentidade.get(identidade) ?? null;
   }
@@ -286,7 +421,7 @@ export class Partida {
     let ias;
     /** @type {IdJogador[]} */
     let banco = [];
-    if (this.#config.ias === 'surpresa') {
+    if (this.#surpresa) {
       const quantas = Math.min(this.#sorteio.escolher([0, 1, 1, 2]), humanos.length - 2);
       ias = this.#sorteio.embaralhar(['ia-1', 'ia-2']).slice(0, quantas);
       banco = this.#sorteio.embaralhar(humanos).slice(0, quantas);
@@ -298,6 +433,8 @@ export class Partida {
       ...ias,
     ]);
     const votantes = [...todosHumanos.map((p) => p.id), ...ias];
+    const observadores = [...this.#participantes.keys(), ...this.#plateia, ELENCO];
+    const simulados = vivos.filter((p) => p.tipo === 'simulado');
     this.#rodada = {
       numero,
       tema: this.#config.tema === 'pergunta' ? this.#temas[numero - 1] : null,
@@ -306,14 +443,19 @@ export class Partida {
       banco,
       votantes,
       mapas: new Map(
-        [...this.#participantes.keys()].map((id) => [
-          id,
-          sortearMapa(id, escritores, this.#sorteio),
-        ]),
+        observadores.map((id) => [id, sortearMapa(id, escritores, this.#sorteio)]),
+      ),
+      jeitos: new Map(),
+      planos: new Map(),
+      fingem: new Set(
+        simulados
+          .filter((p) => this.#sorteio.chance(p.personagem?.imitacao ?? 0.5))
+          .map((p) => p.id),
       ),
       falas: [],
       votos: new Map(),
       continuaram: new Set(),
+      tirados: new Set(),
       resultado: null,
     };
     this.#entrar('abertura', TEMPOS.abertura, () => this.#abrirFala());
@@ -322,19 +464,20 @@ export class Partida {
   }
 
   #abrirFala() {
-    const { falas, escritores, mapas } = this.#rodada;
+    const { falas, escritores, mapas, tirados } = this.#rodada;
     const normalizar = this.#config.estilo === 'normalizado';
     falas.push(
       new Map(
-        escritores.map((id) => [
-          id,
-          new Fala({
+        escritores.map((id) => {
+          const fala = new Fala({
             autor: id,
             mapa: /** @type {MapaObservador} */ (mapas.get(id)),
             tokenizador: this.#tokenizador,
             normalizar,
-          }),
-        ]),
+          });
+          if (tirados.has(id)) fala.apagar();
+          return [id, fala];
+        }),
       ),
     );
     const dura = tempoEscrita(this.#config, falas.length - 1, escritores.length);
@@ -412,46 +555,70 @@ export class Partida {
   }
 
   #abrirVotacao() {
-    this.#entrar('votacao', TEMPOS.votacao, () => this.#revelar());
+    this.#entrar('votacao', RITMOS[this.#config.ritmo].votacao, () => this.#revelar());
     this.#pedirVotos();
+    if (this.#surpresa) {
+      this.#cancelarAdiantar = this.#relogio.depois(TEMPOS.minimoVotacao, () => {
+        this.#cancelarAdiantar = null;
+        this.#talvezFecharVotacao();
+      });
+    }
     this.#aoMudar();
     this.#talvezFecharVotacao();
   }
 
   #revelar() {
+    this.#desistirDeAdiantar();
     this.#largarAgentes();
-    const { numero, tema, escritores, ias, banco, votantes, votos, falas } = this.#rodada;
+    const { escritores, ias, votantes, votos } = this.#rodada;
     const { pontos, recebidos } = pontuarRodada({ escritores, votantes, ias, votos });
     let contam = recebidos;
     /** @type {IdJogador | null} */
     let eliminado = null;
+    /** @type {IdJogador | null} */
+    let poupada = null;
     if (this.#config.modo === 'eliminacao') {
       // Quem já saiu continua votando por pontos, mas não decide quem sai.
       const valem = new Map([...votos].filter(([id]) => !this.#eliminados.has(id)));
       contam = contarVotos(escritores, valem);
       eliminado = maisVotado(contam);
+      if (eliminado && ias.has(eliminado) && this.#vidas > 0) {
+        this.#vidas -= 1;
+        poupada = eliminado;
+        eliminado = null;
+      }
       if (eliminado) this.#eliminados.add(eliminado);
     }
-    /** @type {ResultadoRodada} */
-    const resultado = {
+    const resultado = this.#resultar({ eliminado, poupada, votos, recebidos: contam, pontos });
+    this.#rodada.resultado = resultado;
+    this.historico.push(resultado);
+    this.#entrar('revelacao', RITMOS[this.#config.ritmo].revelacao, () => this.#seguir());
+    this.#aoFecharRodada(resultado);
+    this.#aoMudar();
+    this.#talvezContinuar();
+  }
+
+  /** @param {Partial<ResultadoRodada>} desfecho @returns {ResultadoRodada} */
+  #resultar(desfecho) {
+    const { numero, tema, escritores, ias, banco, votantes, falas, mapas, planos } = this.#rodada;
+    return {
       numero,
       tema,
       escritores,
       ias: [...ias],
       banco,
-      eliminado,
-      falas: falas.map((fala) => [...fala.values()].map(emMensagem)),
+      eliminado: null,
+      poupada: null,
+      falas: falas.map(emMensagens),
+      mapas,
+      planos,
+      interrompida: false,
       votantes,
-      votos,
-      recebidos: contam,
-      pontos,
+      votos: new Map(),
+      recebidos: new Map(),
+      pontos: new Map(),
+      ...desfecho,
     };
-    this.#rodada.resultado = resultado;
-    this.historico.push(resultado);
-    this.#entrar('revelacao', TEMPOS.revelacao, () => this.#seguir());
-    this.#aoFecharRodada(resultado);
-    this.#aoMudar();
-    this.#talvezContinuar();
   }
 
   #seguir() {
@@ -472,6 +639,7 @@ export class Partida {
   /** @param {MotivoFim} motivo */
   #encerrar(motivo) {
     this.motivo = motivo;
+    this.#desistirDeAdiantar();
     this.#largarAgentes();
     this.#entrar('fim', null);
     this.#aoMudar();
@@ -506,7 +674,9 @@ export class Partida {
    */
   #talvezAdiantar() {
     if (this.fase !== 'escrita' || this.#cancelarAdiantar || !this.#todosProntos()) return;
-    this.#cancelarAdiantar = this.#relogio.depois(TEMPOS.adiantar, () => {
+    const passou = this.#relogio.agora() - this.#inicioEm;
+    const falta = this.#surpresa ? TEMPOS.minimoEscrita - passou : 0;
+    this.#cancelarAdiantar = this.#relogio.depois(Math.max(TEMPOS.adiantar, falta), () => {
       this.#cancelarAdiantar = null;
       if (this.fase !== 'escrita' || !this.#todosProntos()) return;
       for (const digitador of this.#digitadores.values()) digitador.concluir();
@@ -529,12 +699,13 @@ export class Partida {
 
   #talvezFecharVotacao() {
     if (this.fase !== 'votacao' || !this.#temPublico()) return;
+    if (this.#surpresa && this.#relogio.agora() < this.#inicioEm + TEMPOS.minimoVotacao) return;
     const { votantes, votos } = this.#rodada;
     if (!this.#humanosPresentes(votantes).every((id) => votos.has(id))) return;
     // Os humanos já decidiram: os agentes que têm resposta votam agora.
     for (const votar of this.#votosGuardados.values()) votar();
     this.#votosGuardados.clear();
-    const faltam = votantes.some((id) => this.#eAgente(id) && !votos.has(id));
+    const faltam = votantes.some((id) => this.#agePor(id) && !votos.has(id));
     if (!faltam) this.#revelar();
   }
 
@@ -546,9 +717,12 @@ export class Partida {
 
   // ─── Agentes: a IA e os jogadores simulados ─────────────────────────────
 
-  /** @param {IdJogador} id */
-  #eAgente(id) {
-    return this.#participantes.get(id)?.tipo !== 'humano';
+  /** Um agente que ainda pode agir: quem comanda a sala pode ter tirado. @param {IdJogador} id */
+  #agePor(id) {
+    const p = this.#participantes.get(id);
+    return (
+      p !== undefined && p.tipo !== 'humano' && p.presente && !this.#rodada.tirados.has(id)
+    );
   }
 
   #largarAgentes() {
@@ -564,33 +738,69 @@ export class Partida {
    * @param {number} antecedencia ms até a escrita abrir
    */
   #pedirTextos(antecedencia) {
-    const fala = this.#rodada.falas.length;
-    const escrita = tempoEscrita(this.#config, fala, this.#rodada.escritores.length);
-    const prazo = antecedencia + escrita - TEMPO_DE_DIGITAR;
+    const { falas, escritores } = this.#rodada;
+    const escrita = tempoEscrita(this.#config, falas.length, escritores.length);
+    const util = this.#surpresa ? TEMPOS.minimoEscrita - 1_000 : escrita - TEMPO_DE_DIGITAR;
+    const pedido = {
+      sinal: this.#abortar.signal,
+      prazo: Math.min(PRAZO_MAXIMO, antecedencia + util),
+    };
+    const agentes = escritores.filter((id) => this.#agePor(id));
+    const simulados = agentes.filter((id) => this.#participantes.get(id)?.tipo === 'simulado');
     /** @type {Map<IdJogador, RespostaTexto | null>} */
-    const respostas = new Map();
+    const respostas = new Map(agentes.map((id) => [id, null]));
     this.#respostas = respostas;
-    for (const id of this.#rodada.escritores) {
-      if (!this.#eAgente(id)) continue;
-      respostas.set(id, null);
+    const doElenco =
+      this.#elenco && simulados.length > 0
+        ? this.#elenco
+            .escrever(this.#contextoDoElenco(simulados, escrita), pedido)
+            .catch(() => /** @type {Map<Identidade, RespostaTexto>} */ (new Map()))
+        : null;
+    for (const id of agentes) {
       const chegou = (/** @type {RespostaTexto} */ resposta) => {
         // Uma resposta atrasada pertence a uma fala que já passou.
         if (this.#parada || this.#respostas !== respostas) return;
         respostas.set(id, resposta);
+        if (resposta.plano) this.#rodada.planos.set(id, resposta.plano);
         if (this.fase !== 'escrita') return;
         this.#digitar(id, resposta);
         this.#talvezAdiantar();
       };
-      this.#cerebroDe(id)
-        .escrever(this.#contextoDe(id, escrita), { sinal: this.#abortar.signal, prazo })
-        .then(chegou, () => chegou(VAZIO));
+      const sozinho = () => this.#cerebroDe(id).escrever(this.#contextoDe(id, escrita), pedido);
+      const texto =
+        doElenco && simulados.includes(id)
+          ? doElenco.then((todos) => this.#lerDoElenco(id, todos) ?? sozinho())
+          : sozinho();
+      texto.then(chegou, () => chegou(VAZIO)).catch(this.#aoFalhar);
     }
+  }
+
+  /**
+   * O texto que o elenco escreveu por um simulado, com as menções trocadas para
+   * os nomes que ele vê.
+   * @param {IdJogador} id
+   * @param {ReadonlyMap<Identidade, RespostaTexto>} todos
+   * @returns {RespostaTexto | null}
+   */
+  #lerDoElenco(id, todos) {
+    const { porJogador, porIdentidade } = this.#mapaDe(ELENCO);
+    const resposta = todos.get(/** @type {Identidade} */ (porJogador.get(id)));
+    if (!resposta) return null;
+    const mensagem = separarMencoes(resposta.mensagem, [...porIdentidade.keys()])
+      .map((s) => {
+        if (s.tipo === 'texto') return resposta.mensagem.slice(s.inicio, s.fim);
+        const alvo = /** @type {IdJogador} */ (porIdentidade.get(s.identidade));
+        return alvo === id ? 'eu' : `@${nomeDa(verNoMapa(this.#mapaDe(id), alvo))}`;
+      })
+      .join('');
+    return { ...resposta, mensagem };
   }
 
   /** @param {IdJogador} id @param {RespostaTexto} resposta */
   #digitar(id, resposta) {
     const fala = this.#falasAtuais().get(id);
-    if (!fala || this.#digitadores.has(id) || resposta.mensagem.trim() === '') return;
+    if (!fala || this.#digitadores.has(id) || !this.#agePor(id)) return;
+    if (resposta.mensagem.trim() === '') return;
     const agora = this.#relogio.agora();
     const passou = agora - this.#inicioEm;
     // Da segunda fala em diante há o que ler antes de escrever.
@@ -598,21 +808,44 @@ export class Partida {
       this.#rodada.falas.length === 1
         ? this.#sorteio.entre(1_200, 4_500)
         : this.#sorteio.entre(3_000, 8_000);
+    // Quem é perseguido pelo stream continua digitando enquanto ele não chega.
+    const corrida = (resposta.mensagem.length / this.#letrasPorSegundo()) * 1_000;
+    const calado = this.#seDistrai(id);
     this.#digitadores.set(
       id,
       new Digitador({
         texto: resposta.mensagem,
         incompleta: resposta.incompleta,
+        calado,
         espera: Math.max(0, pensar - passou),
-        prazo: (this.#fimEm ?? agora) - agora,
+        prazo: (this.#fimEm ?? agora) - agora + corrida * 0.7,
         relogio: this.#relogio,
         sorteio: this.#sorteio,
         aoEscrever: (texto) => void fala.escrever(texto),
         aoTerminar: (texto) => void fala.terminar(texto),
       }),
     );
-    fala.blefe = resposta.incompleta;
+    fala.blefe = resposta.incompleta || calado;
     fala.origem = resposta.origem;
+  }
+
+  /** A velocidade média com que o stream publica. */
+  #letrasPorSegundo() {
+    return LETRAS_POR_TOKEN / (RITMOS[this.#config.ritmo].token / 1_000);
+  }
+
+  /**
+   * Gente às vezes não escreve nada. Se a IA respondesse sempre, um silêncio
+   * provaria que alguém é humano, e ninguém calado poderia passar por ela. Então
+   * ela se cala com a mesma frequência da sala, e nunca duas vezes na rodada.
+   * @param {IdJogador} id
+   */
+  #seDistrai(id) {
+    const { falas } = this.#rodada;
+    if (falas.slice(0, -1).some((fala) => fala.get(id)?.silencio)) return false;
+    const simulado = this.#participantes.get(id)?.tipo === 'simulado';
+    const taxa = simulado ? DISTRACAO : Math.min(DISTRACAO_MAXIMA, this.#medirSala(id).silencio);
+    return this.#sorteio.chance(taxa);
   }
 
   /**
@@ -621,10 +854,13 @@ export class Partida {
    */
   #pedirVotos() {
     const rodada = this.#rodada;
-    const prazo = TEMPOS.votacao - 5_000;
+    const util = this.#surpresa
+      ? TEMPOS.minimoVotacao - 1_000
+      : RITMOS[this.#config.ritmo].votacao - 5_000;
+    const prazo = Math.min(PRAZO_MAXIMO, util);
     const valendo = () => !this.#parada && this.#rodada === rodada && this.fase === 'votacao';
     for (const id of rodada.votantes) {
-      if (!this.#eAgente(id)) continue;
+      if (!this.#agePor(id)) continue;
       const hora = this.#relogio.agora() + this.#sorteio.entre(6_000, 20_000);
       const chegou = (/** @type {unknown} */ identidade) => {
         if (!valendo()) return;
@@ -647,23 +883,25 @@ export class Partida {
         .then(
           (r) => chegou(r.voto),
           () => chegou(null),
-        );
+        )
+        .catch(this.#aoFalhar);
     }
   }
 
   /**
    * O que um agente sabe. Sai do mapa dele, como a vista de qualquer jogador:
-   * nem a IA conhece os nomes reais.
+   * nem a IA conhece os nomes reais. A memória também é a de qualquer um: as
+   * rodadas passadas, com o que foi contado a todos.
    * @param {IdJogador} id
    * @param {number} escrita ms de escrita que ele terá
+   * @param {ReadonlyMap<IdJogador, number>} [personagens] só para quem escreve pelos simulados
    * @returns {Contexto}
    */
-  #contextoDe(id, escrita) {
+  #contextoDe(id, escrita, personagens) {
     const mapa = this.#mapaDe(id);
-    const { numero, falas, tema } = this.#rodada;
-    const antes = this.historico.flatMap((r) => r.falas.flat());
-    const agora = falas.flatMap((fala) => [...fala.values()].map(emMensagem));
-    const deOutros = [...antes, ...agora].filter((m) => m.autor !== id && !m.silencio);
+    const { numero, falas, tema, planos } = this.#rodada;
+    const medidas = this.#medirSala(id);
+    const maior = Math.max(0, ...this.#mensagensDosOutros(id).map((m) => m.texto.length));
     return {
       rodada: numero,
       totalRodadas: this.#config.rodadas,
@@ -671,7 +909,7 @@ export class Partida {
       totalFalas: this.#config.falas,
       pergunta: tema?.pergunta ?? null,
       outros: mapa.ordem.map((outro) => {
-        const identidade = /** @type {Identidade} */ (mapa.porJogador.get(outro));
+        const identidade = verNoMapa(mapa, outro);
         return { identidade, nome: nomeDa(identidade) };
       }),
       falas: falas.map((fala) =>
@@ -679,21 +917,90 @@ export class Partida {
           .filter((autor) => fala.has(autor))
           .map((autor) => ({
             quem: verComo(mapa, id, autor),
-            texto: this.#lerComo(id, /** @type {Fala} */ (fala.get(autor)).trechos),
+            texto: lerComo(mapa, id, /** @type {Fala} */ (fala.get(autor)).trechos),
+            ...(personagens?.has(autor) && { personagem: personagens.get(autor) }),
           })),
       ),
       config: this.#config,
-      medidas: medirEstilo(deOutros.map((m) => m.texto)),
-      caracteres: Math.min(LIMITE_TEXTO, Math.round(((escrita - 5_000) / 1000) * 5.5)),
-      semIaPossivel: this.#config.ias === 'surpresa',
-      anteriores: this.historico
-        .filter((r) => r.escritores.includes(id))
-        .map((r) => ({
-          mensagens: r.falas.flat().filter((m) => m.autor === id).map((m) => m.texto),
-          votosContra: r.recebidos.get(id) ?? 0,
-          votosPossiveis: r.votantes.length - 1,
-        })),
+      medidas,
+      // Se alguém já escreveu mais que isso, dava tempo.
+      caracteres: Math.min(LIMITE_TEXTO, Math.max(this.#folego(escrita), maior)),
+      semIaPossivel: this.#surpresa,
+      jeito: this.#jeitoDe(id, medidas),
+      plano: planos.get(id) ?? '',
+      anteriores: this.historico.flatMap(
+        (r) => lembrarComoAgente(r, id, this.#config.modo, personagens) ?? [],
+      ),
     };
+  }
+
+  /** @param {readonly IdJogador[]} simulados @param {number} escrita @returns {ContextoDoElenco} */
+  #contextoDoElenco(simulados, escrita) {
+    const todos = [...this.#participantes.values()].filter((p) => p.tipo === 'simulado');
+    const numeros = new Map(todos.map((p, i) => [p.id, i + 1]));
+    const contexto = this.#contextoDe(ELENCO, escrita, numeros);
+    return {
+      ...contexto,
+      personagens: todos
+        .filter((p) => simulados.includes(p.id))
+        .map((p) => {
+          const identidade = verNoMapa(this.#mapaDe(ELENCO), p.id);
+          return {
+            temperamento: 'fala pouco',
+            imitacao: 0.5,
+            criterio: 'capricho',
+            ...p.personagem,
+            jeito: this.#jeitoDe(p.id, contexto.medidas),
+            numero: /** @type {number} */ (numeros.get(p.id)),
+            identidade,
+            nome: nomeDa(identidade),
+            finge: this.#rodada.fingem.has(p.id),
+          };
+        }),
+    };
+  }
+
+  /**
+   * O simulado escreve sempre do mesmo jeito. O da IA é tirado do da sala e vale
+   * pela rodada inteira.
+   * @param {IdJogador} id
+   * @param {import('./tipos.js').Medidas} medidas
+   */
+  #jeitoDe(id, medidas) {
+    const { jeitos } = this.#rodada;
+    const jeito =
+      this.#participantes.get(id)?.personagem?.jeito ??
+      jeitos.get(id) ??
+      sortearJeito(medidas, this.#sorteio);
+    jeitos.set(id, jeito);
+    return jeito;
+  }
+
+  /** O que os outros escreveram até agora. O que foi apagado não conta. @param {IdJogador} id */
+  #mensagensDosOutros(id) {
+    const publicadas =
+      this.fase === 'escrita' ? this.#rodada.falas.slice(0, -1) : this.#rodada.falas;
+    return [
+      ...this.historico.flatMap((r) => r.falas.flat()),
+      ...publicadas.flatMap(emMensagens),
+    ].filter((m) => m.autor !== id && !m.removida);
+  }
+
+  /** @param {IdJogador} id */
+  #medirSala(id) {
+    return medirEstilo(this.#mensagensDosOutros(id).map((m) => m.texto));
+  }
+
+  /**
+   * Quantas letras uma pessoa consegue publicar: as que digita antes do stream
+   * mais as que digita enquanto foge dele. A folga é para quem para e pensa.
+   * @param {number} escrita ms
+   */
+  #folego(escrita) {
+    const stream = this.#letrasPorSegundo();
+    if (stream <= DIGITACAO) return LIMITE_TEXTO;
+    const antes = (Math.max(0, escrita - 4_000) / 1_000) * DIGITACAO;
+    return Math.round(((antes * stream) / (stream - DIGITACAO)) * 0.85);
   }
 
   // ─── O que cada um vê ───────────────────────────────────────────────────
@@ -707,27 +1014,24 @@ export class Partida {
     return /** @type {MapaObservador} */ (this.#rodada.mapas.get(id));
   }
 
-  /** @param {IdJogador} observador @param {readonly Trecho[]} trechos */
-  #lerComo(observador, trechos) {
-    const mapa = this.#mapaDe(observador);
-    return trechos
-      .map((t) => ('texto' in t ? t.texto : `@${nomeDa(verComo(mapa, observador, t.mencao))}`))
-      .join('');
-  }
-
-  /** @param {IdJogador} observador @param {Trecho} trecho */
-  #traduzir(observador, trecho) {
-    if ('texto' in trecho) return { texto: trecho.texto };
-    return { mencao: verComo(this.#mapaDe(observador), observador, trecho.mencao) };
+  /** Joga ou assiste: em qualquer caso, tem o que ver. @param {IdJogador} id */
+  participa(id) {
+    return this.#participantes.has(id) || this.#plateia.has(id);
   }
 
   /** @param {IdJogador} id */
-  participa(id) {
-    return this.#participantes.has(id);
+  tipoDe(id) {
+    return this.#participantes.get(id)?.tipo ?? null;
   }
 
-  get rodadaAtual() {
-    return this.#rodada.numero;
+  /**
+   * As rodadas que já acabaram, como este jogador as viu. Quem quer passar por IA
+   * estuda aqui o que ela escreveu, e quem procura a IA também.
+   * @param {IdJogador} id
+   * @returns {RodadaPassada[]}
+   */
+  passadasDe(id) {
+    return this.historico.flatMap((r) => lembrar(r, id, this.#config.modo) ?? []);
   }
 
   /** Quem jogou, sem os nomes. */
@@ -749,7 +1053,9 @@ export class Partida {
       .sort((a, b) => (posicao.get(a.autor) ?? -1) - (posicao.get(b.autor) ?? -1))
       .map((p) => {
         const autor = verComo(mapa, id, p.autor);
-        return 'fim' in p ? { autor, fim: true } : { autor, trecho: this.#traduzir(id, p.trecho) };
+        return 'fim' in p
+          ? { autor, fim: true }
+          : { autor, trecho: traduzirTrecho(mapa, id, p.trecho) };
       });
   }
 
@@ -796,7 +1102,9 @@ export class Partida {
           ? 'banco'
           : this.#eliminados.has(id)
             ? 'eliminado'
-            : 'assiste',
+            : this.#plateia.has(id)
+              ? 'plateia'
+              : 'assiste',
       outros: mapa.ordem.map((outro) => /** @type {Identidade} */ (mapa.porJogador.get(outro))),
       falas: visiveis.map((fala) =>
         [...mapa.ordem, id].flatMap((autor) => {
@@ -804,8 +1112,14 @@ export class Partida {
           if (!f) return [];
           return {
             autor: verComo(mapa, id, autor),
-            trechos: f.trechos.map((t) => this.#traduzir(id, t)),
-            estado: f.silencio ? 'silencio' : f.encerrada ? 'encerrada' : 'correndo',
+            trechos: f.trechos.map((t) => traduzirTrecho(mapa, id, t)),
+            estado: f.removida
+              ? 'removida'
+              : f.silencio
+                ? 'silencio'
+                : f.encerrada
+                  ? 'encerrada'
+                  : 'correndo',
           };
         }),
       ),
@@ -813,15 +1127,28 @@ export class Partida {
       saldo: this.saldoDe(id),
       podeVotar: votantes.includes(id),
       voto: voto === undefined ? null : voto === 'nenhuma' ? voto : verNoMapa(mapa, voto),
-      votaram: eleitores.filter((v) => votos.has(v)).length,
+      votaram: this.#contarQuemVotou(eleitores),
       votantes: eleitores.length,
-      pontos: classico ? totalDe(this.historico, id) : null,
+      pontos: classico && this.#participantes.has(id) ? totalDe(this.historico, id) : null,
+      acerto: pontosPorAcerto(escritores.length),
+      vidas: classico ? null : this.#vidas,
       revelacao: this.#revelacaoPara(id),
       fim:
         this.fase === 'fim' && this.motivo
           ? montarFim([...this.#participantes.values()], this.historico, this.motivo, id)
           : null,
     };
+  }
+
+  /**
+   * Quem saiu no meio só entra na conta quando não falta mais ninguém. Uma conta
+   * que para em 4 de 5 diria que quem se calou era gente.
+   * @param {readonly IdJogador[]} eleitores
+   */
+  #contarQuemVotou(eleitores) {
+    const faltam = eleitores.filter((id) => !this.#rodada.votos.has(id));
+    const alguemVem = faltam.some((id) => this.#participantes.get(id)?.presente);
+    return alguemVem ? eleitores.length - faltam.length : eleitores.length;
   }
 
   /** @param {IdJogador} id @returns {import('./tipos.js').Revelacao | null} */
@@ -842,7 +1169,9 @@ export class Partida {
       pontos: classico ? pontos : null,
       eliminado: r.eliminado && verComo(mapa, id, r.eliminado),
       eliminadoEraIa: r.eliminado !== null && r.ias.includes(r.eliminado),
-      empate: !classico && r.eliminado === null && [...r.recebidos.values()].some((v) => v > 0),
+      poupada: r.poupada && verNoMapa(mapa, r.poupada),
+      empate:
+        !classico && !r.eliminado && !r.poupada && [...r.recebidos.values()].some((v) => v > 0),
       continuou: this.#rodada.continuaram.has(id),
     };
   }
@@ -861,9 +1190,13 @@ function emMensagem(f) {
     texto: f.textoPublicado,
     tokens: f.tokens,
     cortada: f.cortada,
-    blefe: f.blefe,
+    blefe: f.blefe && (f.cortada || f.silencio),
     silencio: f.silencio,
+    removida: f.removida,
     sugestoes: f.sugestoes,
     origem: f.origem,
   };
 }
+
+/** @param {ReadonlyMap<IdJogador, Fala>} fala */
+const emMensagens = (fala) => [...fala.values()].map(emMensagem);

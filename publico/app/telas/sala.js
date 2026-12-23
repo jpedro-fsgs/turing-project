@@ -1,7 +1,10 @@
 // @ts-check
 import { OPCOES, RITMOS } from '../../jogo/regras.js';
-import { html, useEffect, useRef, useState } from '../../vendor/preact.js';
-import { Alerta, Avatar, Icone, Toast, contar, usarFocoInicial } from '../componentes/basicos.js';
+import { html } from '../../vendor/preact.js';
+import { Alerta, Avatar, Chave, Icone, usarFocoInicial } from '../componentes/basicos.js';
+import { Copiar } from '../componentes/copiar.js';
+import { contar } from '../texto.js';
+import { Reinicio } from './fim.js';
 
 /**
  * @typedef {import('../../jogo/tipos.js').Config} Config
@@ -12,7 +15,7 @@ import { Alerta, Avatar, Icone, Toast, contar, usarFocoInicial } from '../compon
 
 /**
  * O que cada opção quer dizer, na ordem de `OPCOES`: [nome, explicação].
- * @type {{ chave: Exclude<keyof Config, 'sugestoes' | 'registrar'>, rotulo: string, nomes: [string, string][] }[]}
+ * @type {{ chave: Exclude<keyof Config, 'sugestoes' | 'registrar' | 'umPorNavegador'>, rotulo: string, nomes: [string, string][] }[]}
  */
 const REGRAS = [
   {
@@ -20,7 +23,7 @@ const REGRAS = [
     rotulo: 'Modo',
     nomes: [
       ['Clássico', 'Toda rodada vale pontos e ninguém sai'],
-      ['Eliminação', 'Quem levar mais votos sai. A sala vence se for a IA'],
+      ['Eliminação', 'Quem leva mais votos sai. Para vencer, a sala precisa achar IA duas vezes'],
     ],
   },
   {
@@ -48,10 +51,15 @@ const REGRAS = [
   {
     chave: 'ritmo',
     rotulo: 'Ritmo',
-    nomes: OPCOES.ritmo.map((r) => [
-      { rapido: 'Rápido', normal: 'Normal', calmo: 'Calmo' }[r],
-      `${RITMOS[r].escrita / 1000} segundos antes do stream`,
-    ]),
+    nomes: [
+      ['Rápido', segundos('rapido')],
+      ['Normal', segundos('normal')],
+      ['Calmo', segundos('calmo')],
+      [
+        'Sem pressa',
+        `Até ${RITMOS['sem-pressa'].escrita / 60_000} minutos por mensagem. Anda antes se todos terminarem`,
+      ],
+    ],
   },
   {
     chave: 'tema',
@@ -71,12 +79,17 @@ const REGRAS = [
   },
 ];
 
+/** @param {'rapido' | 'normal' | 'calmo'} ritmo */
+function segundos(ritmo) {
+  return `${RITMOS[ritmo].escrita / 1000} segundos antes do stream`;
+}
+
 /** @param {{ loja: Loja, soTreino?: string }} props */
 export function TelaSala({ loja, soTreino }) {
   const { erro } = loja.jogo;
   const titulo = usarFocoInicial();
   const sala = /** @type {VistaSala} */ (loja.jogo.sala);
-  const comando = sala.eu === sala.anfitriao;
+  const { comando, fechando } = sala;
   const quem = sala.jogadores.find((j) => j.id === sala.anfitriao);
   const presentes = sala.jogadores.filter((j) => j.presente).length;
   const faltam = sala.minimo - presentes;
@@ -89,20 +102,25 @@ export function TelaSala({ loja, soTreino }) {
             Sala <span class="sala__codigo">${sala.codigo}</span>
           </h1>
           <p class="apoio">
-            ${sala.jogando
-              ? `Partida em andamento, na rodada ${sala.rodada}. Você entra na próxima.`
-              : comando
-                ? `${soTreino ? 'Acerte' : 'Chame gente, acerte'} as regras e comece quando quiser`
-                : `Esperando ${quem?.nome ?? 'alguém'} começar a partida`}
+            ${comando
+              ? `${soTreino ? 'Acerte' : 'Chame gente, acerte'} as regras e comece quando quiser`
+              : `Esperando ${quem?.nome ?? 'alguém'} começar a partida`}
           </p>
         </div>
-        ${!soTreino && html`<${Convite} codigo=${sala.codigo} />`}
+        ${!soTreino &&
+        html`<${Copiar}
+          texto=${new URL(`?sala=${sala.codigo}`, document.baseURI).href}
+          botao="Copiar convite"
+          feito="Convite copiado"
+          aMao="Copie o endereço do convite"
+        />`}
       </header>
 
       <section aria-labelledby="titulo-gente">
         <div class="linha-titulo">
           <h2 id="titulo-gente" class="titulo-secao">Quem está aqui</h2>
           <span class="av-indice">${sala.jogadores.length}/${sala.maximo}</span>
+          ${sala.trancada && !comando && html`<span class="av-badge">Sala trancada</span>`}
         </div>
         <ul class="gente">
           ${sala.jogadores.map(
@@ -110,33 +128,44 @@ export function TelaSala({ loja, soTreino }) {
           )}
         </ul>
         ${comando &&
-        !sala.jogando &&
-        sala.jogadores.length < sala.maximo &&
-        html`<button
-          type="button"
-          class="av-btn av-btn--secundaria"
-          onClick=${() => loja.enviar({ tipo: 'adicionar-simulado' })}
-        >
-          <${Icone} nome="mais" />
-          Adicionar jogador simulado
-        </button>`}
+        html`<div class="gente__pe">
+          ${sala.jogadores.length < sala.maximo &&
+          html`<button
+            type="button"
+            class="av-btn av-btn--secundaria"
+            onClick=${() => loja.enviar({ tipo: 'adicionar-simulado' })}
+          >
+            <${Icone} nome="mais" />
+            Adicionar jogador simulado
+          </button>`}
+          ${!soTreino &&
+          html`<${Chave}
+            ligada=${sala.trancada}
+            ajuda="Ninguém mais entra, e quem já está pode voltar"
+            aoMudar=${(/** @type {boolean} */ trancada) => loja.enviar({ tipo: 'trancar', trancada })}
+          >
+            Trancar a sala
+          <//>`}
+        </div>`}
       </section>
 
       <section aria-labelledby="titulo-regras">
         <h2 id="titulo-regras" class="titulo-secao">Regras da partida</h2>
-        ${comando && !sala.jogando
-          ? html`<${Ajustes} sala=${sala} loja=${loja} />`
+        ${comando
+          ? html`<${Ajustes} sala=${sala} loja=${loja} soTreino=${soTreino} />`
           : html`<${Resumo} sala=${sala} />`}
       </section>
 
       <${Privacidade} sala=${sala} />
     </div>
   </main>
-  ${comando &&
-  !sala.jogando &&
+  ${(comando || fechando || erro) &&
   html`<section class="painel" aria-label="Começo da partida">
-    ${erro && html`<${Alerta} tipo="perigo">${erro.mensagem}<//>`}
-    <div class="painel__linha">
+    ${fechando && html`<${Reinicio} />`}
+    ${erro && !fechando && html`<${Alerta} tipo="perigo">${erro.mensagem}<//>`}
+    ${comando &&
+    !fechando &&
+    html`<div class="painel__linha">
       <p class="apoio">
         ${faltam > 0
           ? `Com estas regras, ${faltam === 1 ? 'falta 1 jogador' : `faltam ${faltam} jogadores`}`
@@ -149,51 +178,8 @@ export function TelaSala({ loja, soTreino }) {
       >
         Começar partida
       </button>
-    </div>
+    </div>`}
   </section>`}`;
-}
-
-/** @param {{ codigo: string }} props */
-function Convite({ codigo }) {
-  const [copiado, setCopiado] = useState(0);
-  const [falhou, setFalhou] = useState(false);
-  /** @type {{ current: HTMLInputElement | null }} */
-  const campo = useRef(null);
-  const link = new URL(`?sala=${codigo}`, document.baseURI).href;
-  useEffect(() => {
-    if (!copiado) return;
-    const id = setTimeout(() => setCopiado(0), 5_000);
-    return () => clearTimeout(id);
-  }, [copiado]);
-  // O botão sai e o campo entra no lugar dele, já selecionado: basta copiar.
-  useEffect(() => campo.current?.focus(), [falhou]);
-  const copiar = async () => {
-    try {
-      await navigator.clipboard.writeText(link);
-      setCopiado((n) => n + 1);
-    } catch {
-      // Fora de HTTPS o navegador não deixa copiar: mostra o endereço para copiar à mão.
-      setFalhou(true);
-    }
-  };
-  if (falhou) {
-    return html`<div class="av-campo convite">
-      <label class="av-campo__rotulo" for="link">Copie o endereço do convite</label>
-      <input
-        id="link"
-        ref=${campo}
-        class="av-entrada av-entrada--mono"
-        readonly
-        value=${link}
-        onFocus=${(/** @type {any} */ e) => e.target.select()}
-      />
-    </div>`;
-  }
-  return html`<button type="button" class="av-btn av-btn--secundaria" onClick=${copiar}>
-      <${Icone} nome="copiar" />
-      Copiar convite
-    </button>
-    ${copiado > 0 && html`<${Toast} key=${copiado} texto="Convite copiado" />`}`;
 }
 
 /** @param {{ j: JogadorNaSala, sala: VistaSala, comando: boolean, loja: Loja }} props */
@@ -205,9 +191,7 @@ function Pessoa({ j, sala, comando, loja }) {
     ${j.id === sala.anfitriao && html`<span class="av-badge">Comanda a sala</span>`}
     ${j.tipo === 'simulado' && html`<span class="av-badge">Simulado</span>`}
     ${!j.presente && html`<span class="av-badge av-badge--aviso">Sem conexão</span>`}
-    ${j.espera && html`<span class="av-badge">Entra na próxima</span>`}
     ${comando &&
-    !sala.jogando &&
     j.id !== sala.eu &&
     html`<button
       type="button"
@@ -221,8 +205,8 @@ function Pessoa({ j, sala, comando, loja }) {
   </li>`;
 }
 
-/** @param {{ sala: VistaSala, loja: Loja }} props */
-function Ajustes({ sala, loja }) {
+/** @param {{ sala: VistaSala, loja: Loja, soTreino?: string }} props */
+function Ajustes({ sala, loja, soTreino }) {
   /** @param {Partial<Config>} config */
   const mudar = (config) => loja.enviar({ tipo: 'config', config });
   return html`<div class="ajustes">
@@ -250,7 +234,15 @@ function Ajustes({ sala, loja }) {
       >
         Oferecer palavras de IA enquanto se escreve
       <//>
-      ${sala.registroDisponivel &&
+      ${!soTreino &&
+      html`<${Chave}
+        ligada=${sala.config.umPorNavegador}
+        ajuda="Desligue se duas pessoas dividem o mesmo computador"
+        aoMudar=${(/** @type {boolean} */ umPorNavegador) => mudar({ umPorNavegador })}
+      >
+        Uma pessoa por navegador
+      <//>`}
+      ${sala.registro &&
       html`<${Chave}
         ligada=${sala.config.registrar}
         aoMudar=${(/** @type {boolean} */ registrar) => mudar({ registrar })}
@@ -258,22 +250,6 @@ function Ajustes({ sala, loja }) {
         Gravar a partida para estudo, sem os apelidos
       <//>`}
     </div>`;
-}
-
-/**
- * @param {{ ligada: boolean, aoMudar: (ligada: boolean) => void, children?: import('../../vendor/preact.js').Filho }} props
- */
-function Chave({ ligada, aoMudar, children }) {
-  return html`<label class="av-escolha">
-    <input
-      type="checkbox"
-      class="av-switch"
-      role="switch"
-      checked=${ligada}
-      onChange=${(/** @type {any} */ e) => aoMudar(e.target.checked)}
-    />
-    ${children}
-  </label>`;
 }
 
 /** As regras para quem não pode mudar. @param {{ sala: VistaSala }} props */
@@ -298,15 +274,17 @@ function Resumo({ sala }) {
 
 /** Para onde vai o que se escreve. Vale dizer antes de a pessoa começar. @param {{ sala: VistaSala }} props */
 function Privacidade({ sala }) {
-  const { modelo } = sala.ia;
+  const { ia, config, registro, gravacao } = sala;
   return html`<${Alerta} tipo="info" titulo="O que acontece com as mensagens">
-    ${modelo
-      ? html`A IA desta sala é o modelo <code>${modelo}</code>, da Anthropic, e lê o que todos
+    ${ia.modelo
+      ? html`A IA desta sala é o modelo <code>${ia.modelo}</code>, da Anthropic, e lê o que todos
           escrevem.`
       : 'A IA está sem modelo de linguagem e joga com frases prontas. Nada do que se escreve sai do jogo.'}
     ${' '}
-    ${sala.config.registrar
-      ? 'A partida fica gravada no servidor, sem os apelidos, para estudar como gente imita IA. Não escreva nada que identifique alguém.'
+    ${config.registrar
+      ? `A partida fica gravada no servidor, sem os apelidos, para estudar como gente imita IA${registro?.dias ? `, e some em ${contar(registro.dias, 'dia', 'dias')}` : ''}. Não escreva nada que identifique alguém.`
       : 'A partida não fica gravada.'}
+    ${gravacao &&
+    html`${' '}A última ficou com o número <code>${gravacao}</code>: é com ele que se pede para apagar.`}
   <//>`;
 }

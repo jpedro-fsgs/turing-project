@@ -1,5 +1,5 @@
 // @ts-check
-import { LIMITE_NOME, LIMITE_TEXTO } from './regras.js';
+import { CODIGO, LIMITE_NOME, LIMITE_TEXTO } from './regras.js';
 
 /**
  * Corta sem partir um par substituto (emoji) ao meio.
@@ -52,6 +52,17 @@ export function limparNome(bruto) {
     .replace(/\s+/g, ' ')
     .trim();
   return cortar(texto, LIMITE_NOME).trim();
+}
+
+/**
+ * O código da sala dentro do que a pessoa digitou ou colou, que pode ser o convite
+ * inteiro. Aceita um código incompleto, para servir enquanto se digita.
+ * @param {unknown} bruto
+ */
+export function limparCodigo(bruto) {
+  if (typeof bruto !== 'string') return '';
+  const colado = bruto.match(/[?&]sala=([a-z]+)/i)?.[1] ?? bruto;
+  return colado.toUpperCase().replace(/[^A-Z]/g, '').slice(0, CODIGO.tamanho);
 }
 
 /** Minúsculas e sem acento, para comparar palavras. @param {string} texto */

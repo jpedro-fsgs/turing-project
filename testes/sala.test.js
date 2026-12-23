@@ -3,9 +3,9 @@ import test from 'node:test';
 import { RelogioFalso } from '../publico/jogo/relogio.js';
 import { Recusa, Sala } from '../publico/jogo/sala.js';
 import { sorteioComSemente } from '../publico/jogo/sorteio.js';
-import { tokenizador } from './apoio.js';
+import { textoDe, tokenizador } from './apoio.js';
 
-function montar({ gravar, semente = 3 } = {}) {
+function montar({ gravar, semente = 3, ...resto } = {}) {
   const relogio = new RelogioFalso();
   const caixa = new Map();
   let fechou = 0;
@@ -20,11 +20,25 @@ function montar({ gravar, semente = 3 } = {}) {
       if (!caixa.has(id)) caixa.set(id, []);
       caixa.get(id).push(msg);
     },
-    gravar: gravar ?? null,
+    registro: gravar ? { gravar, dias: 180 } : null,
     aoFechar: () => fechou++,
+    ...resto,
   });
   const ultima = (id) => caixa.get(id).filter((m) => m.tipo === 'sala').at(-1);
-  return { sala, relogio, caixa, ultima, fechou: () => fechou };
+  const fase = (id, nome) => relogio.ate(() => ultima(id)?.partida?.fase === nome);
+  return { sala, relogio, caixa, ultima, fase, fechou: () => fechou };
+}
+
+/** Uma partida andando com estas pessoas, mais os simulados que faltarem para dar quatro. */
+async function jogando(nomes, { config = {}, ...o } = {}) {
+  const m = montar(o);
+  const pessoas = nomes.map((nome) => m.sala.entrar({ nome }));
+  const [{ id }] = pessoas;
+  for (let i = nomes.length; i < 4; i++) m.sala.tratar(id, { tipo: 'adicionar-simulado' });
+  m.sala.tratar(id, { tipo: 'config', config: { rodadas: 3, falas: 1, ...config } });
+  m.sala.tratar(id, { tipo: 'iniciar' });
+  await m.relogio.avancar(0);
+  return { ...m, pessoas, ids: pessoas.map((p) => p.id) };
 }
 
 const recusa = (codigo) => (e) => e instanceof Recusa && e.codigo === codigo;
@@ -119,24 +133,194 @@ test('se o anfitrião não volta, outra pessoa assume', async () => {
   assert.deepEqual(m.ultima(beto.id).sala.jogadores.map((j) => j.nome), ['Beto']);
 });
 
-test('quem chega no meio espera a próxima, sem ver a partida', async () => {
+test('quem chega no meio assiste, sem nomes de verdade, e joga a próxima', async () => {
+  const m = await jogando(['Ana', 'Beto']);
+  await m.relogio.avancar(6_000);
+  const caio = m.sala.entrar({ nome: 'Caio' });
+  await m.relogio.avancar(0);
+  const { sala, partida } = m.ultima(caio.id);
+  assert.equal(partida.papel, 'plateia');
+  assert.equal(partida.outros.length, 5);
+  assert.deepEqual([sala.jogando, sala.comando, sala.anfitriao, sala.jogadores], [true, false, '', []]);
+  assert.doesNotMatch(JSON.stringify(m.caixa.get(caio.id)), /Ana|Beto/);
+  await m.fase(caio.id, 'fim');
+  assert.ok(m.ultima(caio.id).partida.fim.placar.length === 4);
+  m.sala.tratar(m.ids[0], { tipo: 'iniciar' });
+  await m.relogio.avancar(0);
+  assert.equal(m.ultima(caio.id).partida.papel, 'escreve');
+});
+
+test('quem estava fora no começo e volta também assiste', async () => {
   const m = montar();
   const ana = m.sala.entrar({ nome: 'Ana' });
-  for (let i = 0; i < 3; i++) m.sala.tratar(ana.id, { tipo: 'adicionar-simulado' });
-  m.sala.tratar(ana.id, { tipo: 'config', config: { rodadas: 3, falas: 1 } });
-  m.sala.tratar(ana.id, { tipo: 'iniciar' });
-  await m.relogio.avancar(6_000);
   const beto = m.sala.entrar({ nome: 'Beto' });
+  for (let i = 0; i < 3; i++) m.sala.tratar(ana.id, { tipo: 'adicionar-simulado' });
+  m.sala.desconectar(beto.id);
+  m.sala.tratar(ana.id, { tipo: 'iniciar' });
+  await m.fase(ana.id, 'escrita');
+  m.sala.entrar({ nome: 'Beto', ficha: beto.ficha });
   await m.relogio.avancar(0);
-  const vista = m.ultima(beto.id);
-  assert.equal(vista.partida, null);
-  assert.equal(vista.sala.jogando, true);
-  assert.equal(vista.sala.rodada, 1);
-  assert.equal(vista.sala.jogadores.find((j) => j.nome === 'Beto').espera, true);
-  await m.relogio.ate(() => m.ultima(beto.id).sala.jogando === false);
+  const antes = m.ultima(beto.id).partida;
+  assert.equal(antes.papel, 'plateia');
+  // Voltar outra vez não pode trocar os nomes no meio da rodada.
+  m.sala.desconectar(beto.id);
+  m.sala.entrar({ nome: 'Beto', ficha: beto.ficha });
+  await m.relogio.avancar(0);
+  assert.deepEqual(m.ultima(beto.id).partida.outros, antes.outros);
+});
+
+test('recarregar no meio devolve também a memória das rodadas', async () => {
+  const m = await jogando(['Ana', 'Beto']);
+  const [ana] = m.pessoas;
+  await m.relogio.ate(() => m.ultima(ana.id).partida.rodada === 2);
+  const passadas = (id) => m.caixa.get(id).filter((x) => x.tipo === 'passadas');
+  assert.deepEqual(passadas(ana.id).map((x) => x.rodadas.length), [0, 1]);
+  m.sala.desconectar(ana.id);
+  m.caixa.get(ana.id).length = 0;
+  m.sala.entrar({ nome: 'Ana', ficha: ana.ficha });
+  // Só depois que quem chamou `entrar` tiver onde receber.
+  assert.equal(m.caixa.get(ana.id).length, 0);
+  await m.relogio.avancar(0);
+  assert.deepEqual(m.caixa.get(ana.id).map((x) => x.tipo), ['passadas', 'sala']);
+  assert.equal(passadas(ana.id)[0].rodadas[0].numero, 1);
+  await m.fase(ana.id, 'fim');
+  assert.equal(passadas(ana.id).at(-1).rodadas.length, 3);
+  // Outra partida começa sem lembrança da anterior.
   m.sala.tratar(ana.id, { tipo: 'iniciar' });
   await m.relogio.avancar(0);
-  assert.equal(m.ultima(beto.id).partida.fase, 'abertura');
+  assert.deepEqual(passadas(ana.id).at(-1).rodadas, []);
+});
+
+test('uma cadeira por navegador: a segunda aba pega o mesmo lugar', () => {
+  const m = montar();
+  const ana = m.sala.entrar({ nome: 'Ana' });
+  assert.deepEqual(m.sala.entrar({ nome: 'Ana de novo', cadeira: ana.ficha }), ana);
+  assert.equal(m.sala.reconhece({ cadeira: ana.ficha }), true);
+  m.sala.tratar(ana.id, { tipo: 'config', config: { umPorNavegador: false } });
+  const outra = m.sala.entrar({ nome: 'Bia', cadeira: ana.ficha });
+  assert.notEqual(outra.id, ana.id);
+  // A ficha da própria aba vale sempre: é ela que devolve o lugar a quem recarrega.
+  assert.equal(m.sala.entrar({ nome: 'Ana', ficha: ana.ficha }).id, ana.id);
+});
+
+test('sala trancada só recebe quem já tem lugar', async () => {
+  const m = montar();
+  const ana = m.sala.entrar({ nome: 'Ana' });
+  const beto = m.sala.entrar({ nome: 'Beto' });
+  assert.throws(() => m.sala.tratar(beto.id, { tipo: 'trancar', trancada: true }), recusa('anfitriao'));
+  m.sala.tratar(ana.id, { tipo: 'trancar', trancada: true });
+  await m.relogio.avancar(0);
+  assert.equal(m.ultima(beto.id).sala.trancada, true);
+  assert.throws(() => m.sala.entrar({ nome: 'Caio' }), recusa('trancada'));
+  m.sala.desconectar(beto.id);
+  assert.equal(m.sala.entrar({ nome: 'Beto', ficha: beto.ficha }).id, beto.id);
+  m.sala.tratar(ana.id, { tipo: 'trancar', trancada: false });
+  assert.ok(m.sala.entrar({ nome: 'Caio' }));
+});
+
+test('durante a partida, quem comanda apaga, tira e encerra, e mais ninguém', async () => {
+  const m = await jogando(['Ana', 'Beto', 'Caio'], { config: { falas: 2 } });
+  const [ana, beto, caio] = m.ids;
+  await m.fase(ana, 'escrita');
+  for (const id of m.ids) m.sala.tratar(id, { tipo: 'terminar', texto: `texto de ${id === beto ? 'beto' : 'outra pessoa'}` });
+  await m.relogio.ate(() => m.ultima(ana).partida.fala === 2);
+  const deBeto = () => m.ultima(ana).partida.falas[0].find((f) => textoDe(f) === 'texto de beto');
+  const quem = deBeto().autor;
+  const nele = { rodada: 1, quem };
+  for (const msg of [{ tipo: 'encerrar' }, { tipo: 'apagar', ...nele, fala: 1 }, { tipo: 'tirar', ...nele }]) {
+    assert.throws(() => m.sala.tratar(caio, msg), recusa('anfitriao'));
+  }
+  for (const torta of [{ quem: 'dragao', fala: 1 }, { fala: 'x' }, { fala: 9 }, { rodada: 2, fala: 1 }, {}]) {
+    m.sala.tratar(ana, { tipo: 'apagar', ...nele, ...torta });
+  }
+  // Os nomes mudam a cada rodada: um pedido que ficou para trás acertaria outra pessoa.
+  m.sala.tratar(ana, { tipo: 'tirar', quem, rodada: 2 });
+  m.sala.tratar(ana, { tipo: 'tirar', quem });
+  await m.relogio.avancar(0);
+  assert.ok(deBeto(), 'pedido torto não apaga nada');
+  m.sala.tratar(ana, { tipo: 'apagar', ...nele, fala: 1 });
+  await m.relogio.avancar(0);
+  assert.equal(deBeto(), undefined);
+  assert.equal(m.ultima(beto).partida.falas[0].at(-1).estado, 'removida');
+
+  m.sala.tratar(ana, { tipo: 'tirar', ...nele });
+  await m.relogio.avancar(0);
+  assert.deepEqual(m.caixa.get(beto).at(-1), { tipo: 'fora', motivo: 'removido' });
+  m.sala.tratar(ana, { tipo: 'tirar', rodada: 1, quem: 'voce' });
+  assert.equal(m.sala.pessoas, 2, 'quem comanda não se tira');
+
+  m.sala.tratar(ana, { tipo: 'encerrar' });
+  await m.relogio.avancar(0);
+  const { sala, partida } = m.ultima(caio);
+  assert.deepEqual([partida.fase, partida.fim.motivo, sala.jogando], ['fim', 'encerrada', false]);
+  assert.deepEqual(sala.jogadores.map((j) => j.nome).slice(0, 2), ['Ana', 'Caio']);
+  m.sala.tratar(ana, { tipo: 'iniciar' });
+});
+
+test('tirar a IA da mesa não conta a ninguém que era ela', async () => {
+  const m = await jogando(['Ana', 'Beto', 'Caio', 'Duda']);
+  const [ana, beto] = m.ids;
+  await m.fase(ana, 'escrita');
+  for (const id of m.ids) m.sala.tratar(id, { tipo: 'terminar', texto: 'texto de gente' });
+  await m.fase(ana, 'votacao');
+  const daIa = m.ultima(ana).partida.falas[0].find((f) => textoDe(f) !== 'texto de gente').autor;
+  m.caixa.get(ana).length = 0;
+  m.sala.tratar(ana, { tipo: 'tirar', rodada: 1, quem: daIa });
+  await m.relogio.avancar(0);
+  assert.deepEqual(m.caixa.get(ana).map((x) => x.tipo), ['sala']);
+  const vista = m.ultima(ana).partida;
+  assert.equal(vista.falas[0].find((f) => f.autor === daIa).estado, 'removida');
+  assert.ok(vista.outros.includes(daIa));
+  assert.equal(m.sala.pessoas, 4);
+  assert.ok(m.ultima(beto).partida.falas[0].some((f) => f.estado === 'removida'));
+});
+
+test('um defeito para a partida da sala, explica, e dá para começar outra', async () => {
+  const falhas = [];
+  let quebrar = true;
+  const m = await jogando(['Ana', 'Beto'], {
+    aoFalhar: (erro) => falhas.push(erro),
+    criarIA: (reserva) => ({
+      ...reserva,
+      escrever: (ctx, pedido) => (quebrar ? Promise.resolve(null) : reserva.escrever(ctx, pedido)),
+    }),
+  });
+  const [ana, beto] = m.ids;
+  await m.relogio.ate(() => falhas.length > 0);
+  await m.relogio.avancar(0);
+  for (const id of [ana, beto]) {
+    assert.equal(m.caixa.get(id).find((x) => x.tipo === 'erro').codigo, 'defeito');
+    assert.equal(m.ultima(id).partida, null);
+    assert.equal(m.ultima(id).sala.jogando, false);
+  }
+  assert.equal(m.relogio.pendentes, 0);
+  quebrar = false;
+  m.sala.tratar(ana, { tipo: 'iniciar' });
+  await m.fase(ana, 'fim');
+  assert.equal(m.fechou(), 0);
+  // Se não para de quebrar, a sala fecha em vez de insistir.
+  quebrar = true;
+  for (let i = 0; i < 2; i++) {
+    m.sala.tratar(ana, { tipo: 'iniciar' });
+    await m.relogio.ate(() => falhas.length >= i + 2);
+  }
+  assert.equal(m.fechou(), 1);
+  assert.equal(m.caixa.get(ana).at(-1).tipo, 'fora');
+  assert.equal(m.relogio.pendentes, 0);
+});
+
+test('com o servidor para desligar, ninguém começa outra partida', async () => {
+  let fechando = false;
+  const m = await jogando(['Ana', 'Beto'], { fechando: () => fechando });
+  const [ana, beto] = m.ids;
+  fechando = true;
+  m.sala.avisarFechamento();
+  await m.relogio.avancar(0);
+  assert.equal(m.ultima(beto).sala.fechando, true);
+  await m.fase(ana, 'fim');
+  assert.throws(() => m.sala.tratar(ana, { tipo: 'iniciar' }), recusa('fechando'));
+  m.sala.fechar('reinicio');
+  assert.deepEqual(m.caixa.get(beto).at(-1), { tipo: 'fora', motivo: 'reinicio' });
 });
 
 test('sala vazia fecha sozinha e não deixa temporizador', async () => {
@@ -173,8 +357,16 @@ test('o registro sai uma vez, sem apelido, e só quando a sala deixa', async () 
     await m.relogio.ate(() => m.ultima(ana.id)?.partida?.fase === 'fim');
     await m.relogio.avancar(60_000);
     assert.equal(gravados.length, registrar ? 1 : 0);
-    if (!registrar) continue;
+    const { gravacao, registro } = m.ultima(ana.id).sala;
+    assert.deepEqual(registro, { dias: 180 });
+    if (!registrar) {
+      assert.equal(gravacao, null);
+      continue;
+    }
     const [{ mensagens, resumo }] = gravados;
+    // O número que aparece na tela é o que se dá a quem cuida do servidor para apagar.
+    assert.match(gravacao, /^[2-9B-DF-HJ-NP-TV-Z]{4}-[2-9B-DF-HJ-NP-TV-Z]{4}$/);
+    assert.equal(resumo.partida, gravacao);
     assert.equal(mensagens.length, 3 * 2 * 5);
     assert.equal(resumo.rodadas.length, 3);
     const tudo = JSON.stringify(gravados);
@@ -190,5 +382,5 @@ test('sem onde gravar, a opção de registro fica desligada', async () => {
   m.sala.tratar(id, { tipo: 'config', config: { registrar: true } });
   await m.relogio.avancar(0);
   assert.equal(m.ultima(id).sala.config.registrar, false);
-  assert.equal(m.ultima(id).sala.registroDisponivel, false);
+  assert.equal(m.ultima(id).sala.registro, null);
 });

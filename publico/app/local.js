@@ -11,7 +11,7 @@ import { Recusa, Sala } from '../jogo/sala.js';
  * servidor nenhum. Só entende o pedido de treino, porque não há outra pessoa
  * para entrar.
  *
- * @param {Omit<ConstructorParameters<typeof Sala>[0], 'codigo' | 'enviar' | 'gravar'>} casa
+ * @param {Omit<ConstructorParameters<typeof Sala>[0], 'codigo' | 'enviar' | 'registro'>} casa
  * @returns {(avisos: Avisos) => Canal}
  */
 export function criarCanalLocal(casa) {
@@ -26,7 +26,7 @@ export function criarCanalLocal(casa) {
     const sala = new Sala({
       ...casa,
       codigo: 'TREINO',
-      gravar: null,
+      registro: null,
       enviar: (_, msg) => entregar(msg),
     });
     depois(aoAbrir);

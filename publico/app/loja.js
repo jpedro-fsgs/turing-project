@@ -25,9 +25,13 @@ import { ESTADO_INICIAL, aplicar } from './estado.js';
  */
 
 /**
- * O lugar guardado na sala, para sobreviver a uma página recarregada.
+ * O lugar guardado na sala, para sobreviver a uma página recarregada. `cadeira` é a
+ * ficha que outra aba deste navegador recebeu naquela sala.
  * @typedef {{ codigo: string, ficha: string }} Lugar
- * @typedef {{ ler(): Lugar | null, gravar(lugar: Lugar | null): void }} Guarda
+ * @typedef {object} Guarda
+ * @property {() => Lugar | null} ler
+ * @property {(lugar: Lugar | null) => void} gravar
+ * @property {(codigo: string) => string | undefined} cadeira
  */
 
 /**
@@ -87,14 +91,19 @@ export class Loja {
   // ─── Entrar, voltar e sair ──────────────────────────────────────────────
 
   /**
-   * Abrir sala, entrar numa ou treinar. O resultado chega como mudança de
-   * estado: uma sala, ou um erro.
+   * Abrir sala ou treinar. O resultado chega como mudança de estado: uma sala, ou
+   * um erro.
    * @param {Record<string, unknown>} msg
    */
   pedir(msg) {
     this.#mudar({ ...this.jogo, erro: null, fora: null });
     if (this.rede === 'ligada') this.#canal?.enviar(msg);
     else this.#ligar(msg, 'ligando');
+  }
+
+  /** @param {string} nome @param {string} codigo */
+  entrar(nome, codigo) {
+    this.pedir({ tipo: 'entrar', nome, codigo, cadeira: this.#guarda.cadeira(codigo) });
   }
 
   /** Volta ao lugar guardado, se houver um. Devolve se há. */
@@ -114,7 +123,10 @@ export class Loja {
 
   /** @param {Record<string, unknown>} msg */
   enviar(msg) {
-    if (this.rede === 'ligada') this.#canal?.enviar(msg);
+    if (this.rede !== 'ligada') return;
+    // O erro era sobre o que a pessoa tentou antes.
+    if (this.jogo.erro) this.#mudar({ ...this.jogo, erro: null });
+    this.#canal?.enviar(msg);
   }
 
   // ─── Escrever ───────────────────────────────────────────────────────────

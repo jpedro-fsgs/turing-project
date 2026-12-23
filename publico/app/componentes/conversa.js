@@ -2,37 +2,20 @@
 import { nomeDa } from '../../jogo/identidades.js';
 import { html, useEffect, useRef, useState } from '../../vendor/preact.js';
 import { Avatar } from './basicos.js';
+import { Corpo, lerMensagem } from './mensagem.js';
+import { BotaoModerar } from './moderar.js';
 
 /**
- * @typedef {import('../../jogo/tipos.js').MensagemVista} MensagemVista
- * @typedef {import('../../jogo/tipos.js').TrechoVisto} TrechoVisto
+ * @typedef {import('../../jogo/tipos.js').Identidade} Identidade
  * @typedef {import('../../jogo/tipos.js').VistaPartida} VistaPartida
  */
 
-/** O texto de uma mensagem, com os nomes que quem olha enxerga. @param {{ trechos: readonly TrechoVisto[] }} props */
-function Trechos({ trechos }) {
-  return trechos.map((t, i) =>
-    'texto' in t
-      ? t.texto
-      : html`<span key=${i} class="mencao ${t.mencao === 'voce' ? 'mencao--voce' : ''}">@${nomeDa(t.mencao)}</span>`,
-  );
-}
-
-/** @param {readonly TrechoVisto[]} trechos */
-const emTexto = (trechos) =>
-  trechos.map((t) => ('texto' in t ? t.texto : nomeDa(t.mencao))).join('');
-
-/** O corpo de uma mensagem: o que saiu, o cursor de quem ainda corre, ou o silêncio. @param {{ m: MensagemVista }} props */
-export function Corpo({ m }) {
-  if (m.estado === 'silencio') return html`<span class="silencio">ficou em silêncio</span>`;
-  return html`<${Trechos} trechos=${m.trechos} />${m.estado === 'correndo' && html`<span class="cursor" />`}`;
-}
-
 /**
  * As mensagens da rodada, fala por fala.
- * @param {{ partida: VistaPartida }} props
+ * @param {{ partida: VistaPartida, moderar?: (quem: Identidade | 'voce') => void }} props
+ *   `moderar` só vem para quem comanda a sala
  */
-export function Conversa({ partida }) {
+export function Conversa({ partida, moderar }) {
   const { falas, fase, outros, papel } = partida;
   const ultima = useRef(/** @type {HTMLElement | null} */ (null));
   useEffect(() => {
@@ -67,6 +50,7 @@ export function Conversa({ partida }) {
                 <strong class="mensagem__autor">${nomeDa(m.autor)}</strong>
                 <p class="mensagem__texto"><${Corpo} m=${m} /></p>
               </div>
+              ${moderar && html`<${BotaoModerar} quem=${m.autor} abrir=${moderar} />`}
             </li>`,
           )}
         </ul>
@@ -93,7 +77,7 @@ function Locucao({ partida }) {
     for (const m of novas) lidas.current.add(`${fala}.${m.autor}`);
     const textos = novas
       .filter((m) => m.autor !== 'voce')
-      .map((m) => `${nomeDa(m.autor)}: ${m.estado === 'silencio' ? 'ficou em silêncio' : emTexto(m.trechos)}`);
+      .map((m) => `${nomeDa(m.autor)}: ${lerMensagem(m)}`);
     setDitas((antes) => [...antes.slice(-20), ...textos]);
   }, [fala, prontas.length]);
   return html`<div class="escondido" role="log" aria-label="Mensagens terminadas">

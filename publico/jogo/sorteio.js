@@ -61,3 +61,13 @@ export function sorteioComSemente(semente) {
     return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32;
   });
 }
+
+/**
+ * Um código para ler em voz alta: sem vogais, para não formar palavra.
+ * @param {Sorteio} sorteio
+ * @param {string} simbolos
+ * @param {number} tamanho
+ */
+export function sortearCodigo(sorteio, simbolos, tamanho) {
+  return Array.from({ length: tamanho }, () => sorteio.escolher([...simbolos])).join('');
+}

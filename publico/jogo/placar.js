@@ -4,6 +4,7 @@ import { ORIGEM_LOCAL } from './cerebro-local.js';
 /**
  * O fim da partida: placar e replay, já com os nomes de verdade.
  *
+ * @typedef {import('./tipos.js').Desempenho} Desempenho
  * @typedef {import('./tipos.js').Fim} Fim
  * @typedef {import('./tipos.js').IdJogador} IdJogador
  * @typedef {import('./tipos.js').LinhaPlacar} LinhaPlacar
@@ -27,24 +28,37 @@ export function totalDe(historico, id) {
  */
 export function montarFim(participantes, historico, motivo, observador) {
   const mensagens = historico.flatMap((r) => r.falas.flat());
-  const { votosNaIa, votosPossiveis } = contarAcertos(historico);
+  // A rodada em que a partida foi encerrada aparece no replay, mas não teve votação.
+  const votadas = historico.filter((r) => !r.interrompida);
+  const pessoas = participantes.filter((p) => p.tipo === 'humano');
+  const desempenhos = new Map(pessoas.map((p) => [p.id, avaliar(votadas, p.id)]));
+  const { votosNaIa, votosPossiveis } = contarAcertos([...desempenhos.values()]);
+  const impostores = pessoas.filter((p) => {
+    const d = /** @type {Desempenho} */ (desempenhos.get(p.id));
+    return d.outrosNela > d.outrosNaIa;
+  });
   return {
     motivo,
-    veredito: darVeredito(motivo, votosNaIa, votosPossiveis),
+    veredito: darVeredito(motivo, votosNaIa, votosPossiveis, impostores.length > 0),
+    impostores: impostores.map((p) => ({ nome: p.nome, voce: p.id === observador })),
+    pessoas: pessoas.length,
+    voce: desempenhos.get(observador) ?? null,
     votosNaIa,
     votosPossiveis,
-    placar: montarPlacar(participantes, historico, observador),
+    placar: montarPlacar(participantes, votadas, observador),
     ias: participantes
       .filter((p) => p.tipo === 'ia' && historico.some((r) => r.ias.includes(p.id)))
       .map((p) => {
-        const dela = mensagens.filter((m) => m.autor === p.id && !m.silencio);
+        const dela = mensagens.filter((m) => m.autor === p.id);
+        const faladas = dela.filter((m) => !m.silencio);
         return {
           nome: p.nome,
           pontos: totalDe(historico, p.id),
-          blefes: dela.filter((m) => m.blefe && m.cortada).length,
+          blefes: faladas.filter((m) => m.blefe).length,
+          silencios: dela.filter((m) => m.blefe && m.silencio).length,
           votosContra: votosEm(historico, p.id),
-          mensagens: dela.length,
-          reservas: dela.filter((m) => m.origem === ORIGEM_LOCAL).length,
+          mensagens: faladas.length,
+          reservas: faladas.filter((m) => m.origem === ORIGEM_LOCAL).length,
         };
       }),
     rodadas: historico.map((r) => abrirRodada(r, participantes, observador)),
@@ -59,39 +73,71 @@ function votosEm(historico, id) {
 }
 
 /**
- * Nas rodadas em que havia IA, quantos humanos a apontaram e quantos poderiam.
+ * As duas coisas que o jogo pede a uma pessoa: achar a IA e passar por ela. A
+ * segunda se mede contra a própria IA: nas rodadas em que as duas escreveram,
+ * em quem os outros votaram mais? Com duas IAs, vale a que mais recebeu votos.
+ *
  * @param {readonly ResultadoRodada[]} historico
+ * @param {IdJogador} id
+ * @returns {Desempenho}
  */
-function contarAcertos(historico) {
-  let votosNaIa = 0;
-  let votosPossiveis = 0;
-  for (const r of historico) {
-    if (r.ias.length === 0) continue;
-    for (const eleitor of r.votantes) {
-      if (r.ias.includes(eleitor)) continue;
-      votosPossiveis += 1;
-      const alvo = r.votos.get(eleitor);
-      if (alvo !== undefined && r.ias.includes(alvo)) votosNaIa += 1;
-    }
-  }
-  return { votosNaIa, votosPossiveis };
+function avaliar(historico, id) {
+  const comIa = historico.filter((r) => r.ias.length > 0);
+  const votou = comIa.filter((r) => r.votantes.includes(id));
+  const escreveu = historico.filter((r) => r.escritores.includes(id));
+  const alheios = comIa
+    .filter((r) => r.escritores.includes(id))
+    .flatMap((r) =>
+      [...r.votos]
+        .filter(([eleitor]) => eleitor !== id)
+        .map(([eleitor, alvo]) => ({ alvo, daIa: r.ias.includes(eleitor) })),
+    );
+  // A IA não vota em si mesma: contar o voto dela daria vantagem a quem se disfarça.
+  const votosDeles = (/** @type {IdJogador} */ em) =>
+    alheios.filter((v) => v.alvo === em && !v.daIa).length;
+  const ias = [...new Set(comIa.flatMap((r) => r.ias))];
+  return {
+    rodadas: votou.length,
+    achou: votou.filter((r) => r.ias.includes(r.votos.get(id) ?? '')).length,
+    votos: votosEm(historico, id),
+    escreveu: escreveu.length,
+    confundida: escreveu.filter((r) => (r.recebidos.get(id) ?? 0) > 0).length,
+    outrosNela: votosDeles(id),
+    outrosNaIa: Math.max(0, ...ias.map(votosDeles)),
+    daIa: alheios.filter((v) => v.alvo === id && v.daIa).length,
+    saiuNa: historico.find((r) => r.eliminado === id)?.numero ?? null,
+  };
+}
+
+/**
+ * Quantos votos de gente foram na IA, e quantos poderiam ter ido. Os simulados
+ * ficam de fora: eles chutam, e quem treina não perde por causa deles.
+ * @param {readonly Desempenho[]} pessoas
+ */
+function contarAcertos(pessoas) {
+  return {
+    votosNaIa: pessoas.reduce((soma, d) => soma + d.achou, 0),
+    votosPossiveis: pessoas.reduce((soma, d) => soma + d.rodadas, 0),
+  };
 }
 
 /**
  * Por pontos a comparação não é justa: a IA soma por humano enganado, e o teto
  * dela cresce com a sala. O veredito olha os votos: a sala leva se a maioria
- * deles foi na IA.
+ * deles foi na IA. Se não foi, alguém enganou a sala, e pode ter sido gente.
  *
  * @param {MotivoFim} motivo
  * @param {number} votosNaIa
  * @param {number} votosPossiveis
+ * @param {boolean} haImpostor
  * @returns {Fim['veredito']}
  */
-function darVeredito(motivo, votosNaIa, votosPossiveis) {
+function darVeredito(motivo, votosNaIa, votosPossiveis, haImpostor) {
   if (motivo === 'ia-fora') return 'sala';
   if (motivo === 'ia-venceu') return 'ia';
   if (votosPossiveis === 0) return null;
-  return votosNaIa * 2 > votosPossiveis ? 'sala' : 'ia';
+  if (votosNaIa * 2 > votosPossiveis) return 'sala';
+  return haImpostor ? 'impostor' : 'ia';
 }
 
 /**
@@ -140,9 +186,11 @@ function abrirRodada(r, participantes, observador) {
   return {
     numero: r.numero,
     pergunta: r.tema?.pergunta ?? null,
+    interrompida: r.interrompida,
     ias: r.ias.map(nome),
     banco: r.banco.map(nome),
     eliminado: r.eliminado === null ? null : nome(r.eliminado),
+    poupada: r.poupada === null ? null : nome(r.poupada),
     falas: r.falas.map((fala) =>
       fala.map((m) => ({
         nome: nome(m.autor),
@@ -151,12 +199,13 @@ function abrirRodada(r, participantes, observador) {
         trechos: m.trechos.map((t) => ('texto' in t ? t : { mencao: nome(t.mencao) })),
         tokens: m.tokens,
         cortada: m.cortada,
-        blefe: m.blefe && m.cortada,
+        blefe: m.blefe,
         silencio: m.silencio,
+        removida: m.removida,
         sugestoes: m.sugestoes,
       })),
     ),
-    votos: r.votantes.map((eleitor) => {
+    votos: (r.interrompida ? [] : r.votantes).map((eleitor) => {
       const alvo = r.votos.get(eleitor);
       return {
         de: nome(eleitor),

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { OPCOES, minimoHumanos } from '../publico/jogo/regras.js';
+import { FAIXA_ACERTO, OPCOES, minimoHumanos } from '../publico/jogo/regras.js';
 import { RelogioFalso } from '../publico/jogo/relogio.js';
 import { Recusa, Sala } from '../publico/jogo/sala.js';
 import { sorteioComSemente } from '../publico/jogo/sorteio.js';
@@ -10,8 +10,9 @@ import { tokenizador } from './apoio.js';
 
 /**
  * Partidas inteiras com gente imprevisível: digita, apaga, cai, volta, vota,
- * manda lixo. Cada pessoa tem uma tela de verdade (o mesmo redutor do
- * navegador), e em toda mensagem que chega se procura vazamento.
+ * manda lixo, chega no meio, apaga mensagem dos outros, tira gente da sala. Cada
+ * pessoa tem uma tela de verdade (o mesmo redutor do navegador), e em toda
+ * mensagem que chega se procura vazamento.
  *
  * PARTIDAS=500 npm test roda uma bateria maior.
  */
@@ -34,6 +35,8 @@ const LIXO = [
   { tipo: 'config', config: { rodadas: 'NaN' } },
   { tipo: '__proto__' },
   { tipo: 'remover', jogador: 'ia-1' },
+  { tipo: 'apagar', rodada: 1, quem: 'nenhuma', fala: -1 },
+  { tipo: 'tirar', rodada: 1, quem: { toString: null } },
   { tipo: 'iniciar' },
   {},
 ];
@@ -51,6 +54,7 @@ async function jogar(semente) {
   /** @type {Map<string, any>} */
   const telas = new Map();
   const gravados = [];
+  let defeito;
 
   const sala = new Sala({
     codigo: 'TEST',
@@ -59,12 +63,16 @@ async function jogar(semente) {
     tokenizador,
     ia: { modelo: null },
     criarIA: (reserva) => reserva,
-    gravar: (r) => gravados.push(r),
+    registro: { gravar: (r) => gravados.push(r), dias: 180 },
+    aoFalhar: (erro) => {
+      defeito ??= erro;
+    },
     enviar(id, msg) {
       const tela = telas.get(id);
       if (!tela) return;
       procurarVazamento(tela, msg);
       conferirTela(tela, msg);
+      if (msg.tipo === 'fora') tela.saiu = true;
       tela.estado = aplicar(tela.estado, structuredClone(msg), relogio.agora());
       if (msg.tipo === 'sala' && msg.partida?.fase === 'fim') tela.fim = msg.partida.fim;
     },
@@ -72,15 +80,13 @@ async function jogar(semente) {
 
   /** Nada do que chega durante a partida pode dizer quem é quem. */
   function procurarVazamento(tela, msg) {
-    const jogando = msg.tipo === 'tokens' || (msg.tipo === 'sala' && msg.sala.jogando);
+    const jogando = msg.tipo !== 'sala' || msg.sala.jogando;
     if (!jogando) return;
     const texto = JSON.stringify(msg);
     for (const outra of telas.values()) {
       if (outra === tela) continue;
-      if (msg.partida || msg.tipo === 'tokens') {
-        assert.ok(!texto.includes(outra.nome), `apelido vazou em ${msg.tipo}`);
-        assert.ok(!texto.includes(outra.id), `id vazou em ${msg.tipo}`);
-      }
+      assert.ok(!texto.includes(outra.nome), `apelido vazou em ${msg.tipo}`);
+      assert.ok(!texto.includes(outra.id), `id vazou em ${msg.tipo}`);
     }
     assert.doesNotMatch(texto, /"ia-\d"|"blefe"|"origem"|"ficha"/, 'segredo vazou');
     const falas = msg.partida?.falas.flat() ?? [];
@@ -94,16 +100,25 @@ async function jogar(semente) {
     if (!antes || antes.rodada !== msg.partida.rodada || tela.caiu) return;
     const i = antes.falas.length - 1;
     if (i < 0 || antes.fase === 'abertura') return;
-    assert.deepEqual(antes.falas[i], msg.partida.falas[i], 'a tela divergiu do servidor');
+    const agora = msg.partida.falas[i];
+    assert.equal(antes.falas[i].length, agora.length);
+    for (const [j, mensagem] of agora.entries()) {
+      // Uma mensagem apagada muda no servidor, e a tela fica sabendo por aqui.
+      if (mensagem.estado === 'removida') continue;
+      assert.deepEqual(antes.falas[i][j], mensagem, 'a tela divergiu do servidor');
+    }
     assert.equal(new Set(msg.partida.outros).size, msg.partida.outros.length);
   }
 
   const quantosHumanos = s.inteiro(1, 6);
-  for (let i = 0; i < quantosHumanos; i++) {
-    const nome = `Apelido${i}x`;
+  function chegar() {
+    const nome = `Apelido${telas.size}x`;
     const { id, ficha } = sala.entrar({ nome });
-    telas.set(id, { id, ficha, nome, estado: ESTADO_INICIAL, alvo: s.escolher(FRASES), caiu: false });
+    telas.set(id, {
+      id, ficha, nome, estado: ESTADO_INICIAL, alvo: s.escolher(FRASES), caiu: false, saiu: false,
+    });
   }
+  for (let i = 0; i < quantosHumanos; i++) chegar();
   const [anfitriao] = telas.keys();
   const config = configSorteada(s);
   sala.tratar(anfitriao, { tipo: 'config', config });
@@ -123,10 +138,25 @@ async function jogar(semente) {
     }
   };
 
+  /** Quem comanda mexe com nomes que não sabe de quem são. */
+  function comandar({ id, estado: { partida } }) {
+    const nele = { rodada: partida.rodada, quem: s.escolher([...partida.outros, 'voce']) };
+    if (s.chance(0.004)) mandar(id, { tipo: 'apagar', ...nele, fala: s.inteiro(1, 3) });
+    if (s.chance(0.001)) mandar(id, { tipo: 'tirar', ...nele });
+    if (s.chance(0.004)) mandar(id, { tipo: 'trancar', trancada: s.chance(0.5) });
+    if (s.chance(0.0003)) mandar(id, { tipo: 'encerrar' });
+  }
+
   /** Um gesto de uma pessoa qualquer, conforme a hora do jogo. */
   function agir(tela) {
+    if (tela.saiu) return;
     if (tela.caiu) {
       if (s.chance(0.25)) {
+        // Depois de muito tempo fora o lugar já se foi, e a sala pode não ter outro.
+        if (!sala.reconhece({ ficha: tela.ficha })) {
+          tela.saiu = true;
+          return;
+        }
         sala.entrar({ ficha: tela.ficha, nome: tela.nome });
         tela.caiu = false;
         tela.estado = ESTADO_INICIAL;
@@ -141,6 +171,7 @@ async function jogar(semente) {
     if (s.chance(0.01)) mandar(tela.id, s.escolher(LIXO));
     const { partida, rascunho } = tela.estado;
     if (!partida) return;
+    if (tela.estado.sala.comando) comandar(tela);
     if (partida.fase === 'escrita' || partida.fase === 'stream') {
       if (partida.papel !== 'escreve' || rascunho.cortada || rascunho.encerrada) return;
       let { texto } = rascunho;
@@ -165,16 +196,26 @@ async function jogar(semente) {
 
   const inicio = relogio.agora();
   while (sala.jogando) {
-    for (const tela of telas.values()) if (s.chance(0.7)) agir(tela);
+    for (const tela of [...telas.values()]) if (s.chance(0.7)) agir(tela);
+    if (telas.size < 10 && s.chance(0.004)) {
+      try {
+        chegar();
+      } catch (erro) {
+        assert.ok(erro instanceof Recusa, erro.stack);
+      }
+    }
     await relogio.avancar(s.inteiro(200, 900));
-    assert.ok(relogio.agora() - inicio < 30 * 60_000, 'a partida não acaba');
+    if (defeito) throw defeito;
+    assert.ok(relogio.agora() - inicio < 60 * 60_000, 'a partida não acaba');
   }
   await relogio.avancar(0);
 
-  const comFim = [...telas.values()].filter((t) => !t.caiu);
+  const comFim = [...telas.values()].filter((t) => !t.caiu && !t.saiu);
+  // Por rodada: achar a IA e receber votos até o mesmo teto.
+  const teto = 2 * FAIXA_ACERTO[1] * 3;
   for (const { fim } of comFim) {
     assert.ok(fim, 'alguém conectado não recebeu o placar');
-    for (const linha of fim.placar) assert.ok(linha.pontos >= 0 && linha.pontos <= 6 * 3);
+    for (const linha of fim.placar) assert.ok(linha.pontos >= 0 && linha.pontos <= teto);
     for (const r of fim.rodadas) {
       for (const m of r.falas.flat()) {
         assert.ok(m.trechos.every((t) => t.mencao !== undefined || t.texto !== ''));
@@ -182,12 +223,16 @@ async function jogar(semente) {
       }
     }
   }
-  assert.equal(gravados.length, valendo.registrar ? 1 : 0);
+  assert.ok(gravados.length <= 1);
+  // Encerrada antes da primeira mensagem, não há o que gravar.
+  const houveRodada = comFim.some(({ fim }) => fim.rodadas.length > 0);
+  if (comFim.length > 0) assert.equal(gravados.length === 1, valendo.registrar && houveRodada);
 
   for (const tela of telas.values()) sala.desconectar(tela.id);
   await relogio.avancar(200_000);
   assert.equal(relogio.pendentes, 0, 'ficou temporizador para trás');
-  return comFim[0]?.fim;
+  const assistiram = comFim.filter(({ fim }) => fim.voce === null).length;
+  return comFim[0] && { ...comFim[0].fim, assistiram };
 }
 
 test(`${PARTIDAS} partidas com gente imprevisível, sem vazar e sem travar`, async () => {
@@ -195,6 +240,8 @@ test(`${PARTIDAS} partidas com gente imprevisível, sem vazar e sem travar`, asy
   let blefes = 0;
   let cortes = 0;
   let mensagens = 0;
+  let removidas = 0;
+  let plateia = 0;
   for (let semente = 1; semente <= PARTIDAS; semente++) {
     let fim;
     try {
@@ -209,9 +256,13 @@ test(`${PARTIDAS} partidas com gente imprevisível, sem vazar e sem travar`, asy
       mensagens += 1;
       if (m.cortada) cortes += 1;
       if (m.blefe) blefes += 1;
+      if (m.removida) removidas += 1;
     }
+    plateia += fim.assistiram;
   }
   assert.ok(cortes > 0 && blefes > 0 && mensagens > cortes);
-  assert.ok(motivos.rodadas > 0);
-  if (process.env.PARTIDAS) console.log({ motivos, mensagens, cortes, blefes });
+  assert.ok(motivos.rodadas > 0 && removidas > 0 && plateia > 0);
+  if (process.env.PARTIDAS) {
+    console.log({ motivos, mensagens, cortes, blefes, removidas, plateia });
+  }
 });

@@ -1,69 +1,30 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { request } from 'node:http';
 import test, { after, before } from 'node:test';
-import { WebSocket } from 'ws';
+import { gunzipSync } from 'node:zlib';
 import { lerConfig } from '../servidor/config.js';
 import { localizar } from '../servidor/estaticos.js';
 import { subir } from '../servidor/index.js';
+import { ligar as ligarEm, relogioRapido } from './apoio.js';
 
-let pasta;
+const CONFIG = lerConfig({
+  PORT: '0',
+  MODELO_IA: 'nenhum',
+  PASTA_DADOS: 'nenhuma',
+  SENHA_ADMIN: 'segredo',
+  MAX_SALAS: '4',
+});
+
 let servidor;
 let base;
 
 before(async () => {
-  pasta = await mkdtemp(join(tmpdir(), 'turing-'));
-  servidor = await subir(
-    { ...lerConfig({ PORT: '0', MODELO_IA: 'nenhum', PASTA_DADOS: pasta }), maxSalas: 4 },
-    { avisar: () => {} },
-  );
+  servidor = await subir(CONFIG, { avisar: () => {} });
   base = `127.0.0.1:${servidor.porta}`;
 });
-after(async () => {
-  await servidor.desligar();
-  await rm(pasta, { recursive: true });
-});
+after(() => servidor.desligar());
 
-/** Um navegador sem tela: guarda o que chega e espera pelo que interessa. */
-async function ligar(primeira) {
-  const ws = new WebSocket(`ws://${base}/ws`);
-  const recebidas = [];
-  const espera = new Set();
-  let fechamento = null;
-  ws.on('message', (dados) => {
-    recebidas.push(JSON.parse(String(dados)));
-    for (const conferir of espera) conferir();
-  });
-  ws.on('close', (codigo) => {
-    fechamento = codigo;
-    for (const conferir of espera) conferir();
-  });
-  await new Promise((ok, erro) => ws.once('open', ok).once('error', erro));
-  const c = {
-    ws,
-    recebidas,
-    mandar: (msg) => ws.send(JSON.stringify(msg)),
-    fechamento: () => fechamento,
-    ate(condicao, ms = 5_000) {
-      return new Promise((ok, erro) => {
-        const limite = setTimeout(() => erro(new Error('demorou demais')), ms);
-        const conferir = () => {
-          const achado = condicao(recebidas, fechamento);
-          if (!achado) return;
-          clearTimeout(limite);
-          espera.delete(conferir);
-          ok(achado);
-        };
-        espera.add(conferir);
-        conferir();
-      });
-    },
-    tipo: (tipo) => c.ate((r) => r.findLast((m) => m.tipo === tipo)),
-  };
-  if (primeira) c.mandar(primeira);
-  return c;
-}
+const ligar = (primeira) => ligarEm(servidor.porta, primeira);
 
 test('serve a página e os módulos, com cabeçalhos de segurança', async () => {
   const pagina = await fetch(`http://${base}/`);
@@ -78,6 +39,28 @@ test('serve a página e os módulos, com cabeçalhos de segurança', async () =>
   });
   assert.equal(de_novo.status, 304);
   assert.equal((await fetch(`http://${base}/`, { method: 'POST' })).status, 405);
+});
+
+test('texto vai comprimido para quem aceita, e igual ao original', async () => {
+  // O fetch descomprime sozinho e não conta o tamanho: aqui se olha o que passou na rede.
+  const pedir = (headers) =>
+    new Promise((ok, erro) => {
+      request(`http://${base}/jogo/partida.js`, { headers }, (res) => {
+        const partes = [];
+        res.on('data', (d) => partes.push(d));
+        res.on('end', () => ok({ cabecalhos: res.headers, corpo: Buffer.concat(partes) }));
+      })
+        .on('error', erro)
+        .end();
+    });
+  const inteiro = await pedir({});
+  const menor = await pedir({ 'accept-encoding': 'gzip, br' });
+  assert.equal(inteiro.cabecalhos['content-encoding'], undefined);
+  assert.equal(menor.cabecalhos['content-encoding'], 'gzip');
+  assert.equal(menor.cabecalhos.vary, 'Accept-Encoding');
+  assert.ok(menor.corpo.length < inteiro.corpo.length / 2);
+  assert.deepEqual(gunzipSync(menor.corpo), inteiro.corpo);
+  assert.equal(menor.cabecalhos.etag, inteiro.cabecalhos.etag);
 });
 
 test('nada fora da pasta pública é servido', async () => {
@@ -104,20 +87,31 @@ test('nada fora da pasta pública é servido', async () => {
   assert.equal((await fetch(`http://${base}/%E0%A4%A`)).status, 400);
 });
 
-test('/saude diz quantas salas há e com que IA', async () => {
-  const saude = await (await fetch(`http://${base}/saude`)).json();
-  assert.equal(saude.ia.modelo, null);
-  assert.equal(typeof saude.salas, 'number');
+test('/saude diz que está de pé, e os números só a quem tem a senha', async () => {
+  const saude = async (authorization) =>
+    (await fetch(`http://${base}/saude`, { headers: authorization ? { authorization } : {} })).json();
+  assert.deepEqual(await saude(), { ok: true });
+  assert.deepEqual(await saude('Bearer errada'), { ok: true });
+  const numeros = await saude('Bearer segredo');
+  assert.equal(numeros.ia.modelo, null);
+  for (const chave of ['salas', 'partidas', 'pessoas', 'conexoes']) {
+    assert.equal(typeof numeros[chave], 'number', chave);
+  }
 });
 
 test('duas pessoas se encontram pelo código', async () => {
   const ana = await ligar({ tipo: 'criar', nome: 'Ana' });
   const { codigo } = await ana.tipo('ficha');
-  assert.match(codigo, /^[B-Z]{4}$/);
+  assert.match(codigo, /^[B-DF-HJ-NP-TV-Z]{5}$/);
+  // Vale digitar em minúsculas e vale colar o convite inteiro.
+  const caio = await ligar({ tipo: 'entrar', nome: 'Caio', codigo: `https://jogo.org/?sala=${codigo}` });
+  await caio.tipo('sala');
+  caio.mandar({ tipo: 'sair' });
+  await caio.tipo('fora');
   const beto = await ligar({ tipo: 'entrar', nome: 'Beto', codigo: codigo.toLowerCase() });
   await beto.tipo('sala');
   const vista = await ana.ate((r) =>
-    r.findLast((m) => m.tipo === 'sala' && m.sala.jogadores.length === 2),
+    r.findLast((m) => m.tipo === 'sala' && m.sala.jogadores.some((j) => j.nome === 'Beto')),
   );
   assert.deepEqual(vista.sala.jogadores.map((j) => j.nome), ['Ana', 'Beto']);
   beto.mandar({ tipo: 'iniciar' });
@@ -129,7 +123,7 @@ test('duas pessoas se encontram pelo código', async () => {
 });
 
 test('código errado e nome vazio são explicados, e dá para tentar de novo', async () => {
-  const c = await ligar({ tipo: 'entrar', nome: 'Ana', codigo: 'ZZZZ' });
+  const c = await ligar({ tipo: 'entrar', nome: 'Ana', codigo: 'ZZZZZ' });
   assert.equal((await c.tipo('erro')).codigo, 'sala-inexistente');
   c.mandar({ tipo: 'criar', nome: ' ' });
   await c.ate((r) => r.some((m) => m.codigo === 'nome'));
@@ -144,7 +138,7 @@ test('a ficha devolve o lugar, e a aba antiga é avisada', async () => {
   const nova = await ligar({ tipo: 'entrar', codigo, ficha, nome: '' });
   const vista = await nova.tipo('sala');
   assert.deepEqual(vista.sala.jogadores.map((j) => j.nome), ['Ana']);
-  await velha.ate((_, codigoFim) => codigoFim === 4001);
+  await velha.fechou(4001);
   nova.mandar({ tipo: 'config', config: { rodadas: 7 } });
   await nova.ate((r) => r.some((m) => m.sala?.config.rodadas === 7));
   nova.ws.close();
@@ -153,17 +147,17 @@ test('a ficha devolve o lugar, e a aba antiga é avisada', async () => {
 test('mensagem ilegível, binária ou em enxurrada fecha a conexão, e o servidor segue', async () => {
   const a = await ligar();
   a.ws.send('isto não é json');
-  await a.ate((_, codigo) => codigo === 1007);
+  await a.fechou(1007);
   const b = await ligar();
   b.ws.send(Buffer.from([1, 2, 3]));
-  await b.ate((_, codigo) => codigo === 1008);
+  await b.fechou(1008);
   const c = await ligar({ tipo: 'criar', nome: 'Ana' });
   await c.tipo('ficha');
   for (let i = 0; i < 400; i++) c.mandar({ tipo: 'rascunho', texto: 'x' });
-  await c.ate((_, codigo) => codigo === 1008);
+  await c.fechou(1008);
   const d = await ligar();
   d.ws.send('x'.repeat(20_000));
-  await d.ate((_, codigo) => codigo === 1009);
+  await d.fechou(1009);
   assert.equal((await fetch(`http://${base}/saude`)).status, 200);
 });
 
@@ -173,7 +167,7 @@ test('o servidor recusa salas além do limite', async () => {
   for (let i = 0; i < 6 && !recusada; i++) {
     const c = await ligar({ tipo: 'criar', nome: `P${i}` });
     abertas.push(c);
-    const r = await c.ate((l) => l.find((m) => m.tipo === 'ficha' || m.tipo === 'erro'));
+    const r = await c.resposta();
     if (r.tipo === 'erro') recusada = r;
   }
   assert.equal(recusada.codigo, 'servidor-cheio');
@@ -183,20 +177,76 @@ test('o servidor recusa salas além do limite', async () => {
 test('configuração inválida é recusada com o nome da variável', () => {
   assert.throws(() => lerConfig({ PORT: 'abc' }), /PORT/);
   assert.throws(() => lerConfig({ ESFORCO_IA: 'turbo' }), /ESFORCO_IA/);
+  assert.throws(() => lerConfig({ ENDERECO_PUBLICO: 'jogo.org' }), /ENDERECO_PUBLICO/);
+  assert.throws(() => lerConfig({ MAX_CHAMADAS_DIA: '-1' }), /MAX_CHAMADAS_DIA/);
+  assert.equal(lerConfig({ ENDERECO_PUBLICO: 'https://jogo.org/' }).enderecoPublico, 'https://jogo.org');
   assert.equal(lerConfig({}).modelo, 'claude-opus-5-6');
   assert.equal(lerConfig({ MODELO_IA: 'nenhum' }).modelo, null);
   assert.equal(lerConfig({ PASTA_DADOS: 'nenhuma' }).pastaDados, null);
 });
 
-test('o registro chega ao disco em JSON Lines', async () => {
-  const { criarRegistro } = await import('../servidor/registro.js');
-  const destino = join(pasta, 'registro');
-  const registro = await criarRegistro(destino, (e) => assert.fail(e));
-  registro.gravar({ mensagens: [{ texto: 'a\nb' }, { texto: 'ç' }], resumo: { partida: '1' } });
-  registro.gravar({ mensagens: [{ texto: 'c' }], resumo: { partida: '2' } });
-  await registro.fechar();
-  const linhas = (await readFile(join(destino, 'mensagens.jsonl'), 'utf8')).trim().split('\n');
-  assert.deepEqual(linhas.map((l) => JSON.parse(l).texto), ['a\nb', 'ç', 'c']);
-  const partidas = (await readFile(join(destino, 'partidas.jsonl'), 'utf8')).trim().split('\n');
-  assert.equal(partidas.length, 2);
+/** Joga pela pessoa até a condição valer: escreve, vota e segue adiante sem esperar o relógio. */
+async function jogarAte(c, condicao) {
+  let feito = '';
+  await c.ate((recebidas) => {
+    const partida = recebidas.findLast((m) => m.tipo === 'sala')?.partida;
+    if (partida) {
+      const agora = `${partida.fase} ${partida.rodada} ${partida.fala}`;
+      if (agora !== feito) {
+        feito = agora;
+        if (partida.fase === 'escrita') c.mandar({ tipo: 'terminar', texto: 'oi, sou gente' });
+        if (partida.fase === 'votacao') c.mandar({ tipo: 'votar', em: partida.outros[0] });
+        if (partida.fase === 'revelacao') c.mandar({ tipo: 'continuar' });
+      }
+      if (condicao(partida)) return true;
+    }
+    return false;
+  }, 20_000);
+}
+
+test('recarregar no meio da partida devolve a memória das rodadas, na conexão nova', async () => {
+  const outro = await subir(CONFIG, { avisar: () => {}, relogio: relogioRapido(40) });
+  try {
+    const antes = await ligarEm(outro.porta, { tipo: 'treinar', nome: 'Ana' });
+    const { codigo, ficha } = await antes.tipo('ficha');
+    await jogarAte(antes, (p) => p.rodada === 2);
+    antes.ws.terminate();
+    const depois = await ligarEm(outro.porta, { tipo: 'entrar', codigo, ficha, nome: '' });
+    const { rodadas } = await depois.tipo('passadas');
+    assert.equal(rodadas[0].numero, 1);
+    assert.equal(rodadas[0].ias.length, 1);
+    assert.deepEqual(depois.recebidas.slice(0, 3).map((m) => m.tipo), ['ficha', 'passadas', 'sala']);
+  } finally {
+    await outro.desligar();
+  }
+});
+
+test('desligar com calma espera a partida acabar e não começa outra', async () => {
+  const avisos = [];
+  const outro = await subir(CONFIG, { avisar: (t) => avisos.push(t), relogio: relogioRapido(40) });
+  const ana = await ligarEm(outro.porta, { tipo: 'treinar', nome: 'Ana' });
+  await jogarAte(ana, (p) => p.fase === 'escrita');
+  const atrasado = await ligarEm(outro.porta);
+  let desligou = false;
+  const fim = outro.encerrar().then(() => (desligou = true));
+  await ana.ate((r) => r.findLast((m) => m.tipo === 'sala').sala.fechando);
+  atrasado.mandar({ tipo: 'criar', nome: 'Beto' });
+  assert.equal((await atrasado.resposta()).codigo, 'fechando');
+  await jogarAte(ana, (p) => p.fase === 'fim');
+  assert.equal(desligou, false, 'ainda há um placar para ler');
+  ana.mandar({ tipo: 'iniciar' });
+  assert.equal((await ana.tipo('erro')).codigo, 'fechando');
+  await fim;
+  assert.equal((await ana.tipo('fora')).motivo, 'reinicio');
+  assert.match(avisos.join('\n'), /Partidas andando: 1/);
+});
+
+test('sem partida andando, desliga na hora', async () => {
+  const outro = await subir(CONFIG, { avisar: () => {} });
+  const ana = await ligarEm(outro.porta, { tipo: 'criar', nome: 'Ana' });
+  await ana.tipo('sala');
+  const inicio = performance.now();
+  await outro.encerrar();
+  assert.ok(performance.now() - inicio < 2_000);
+  assert.equal((await ana.tipo('fora')).motivo, 'reinicio');
 });

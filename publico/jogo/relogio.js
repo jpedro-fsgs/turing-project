@@ -15,6 +15,27 @@ export const relogioReal = {
   },
 };
 
+/**
+ * Um relógio em que uma tarefa com defeito não derruba o processo: o erro vai
+ * para quem cuida dela.
+ * @param {Relogio} relogio
+ * @param {(erro: unknown) => void} aoFalhar
+ * @returns {Relogio}
+ */
+export function relogioProtegido(relogio, aoFalhar) {
+  return {
+    agora: () => relogio.agora(),
+    depois: (ms, tarefa) =>
+      relogio.depois(ms, () => {
+        try {
+          tarefa();
+        } catch (erro) {
+          aoFalhar(erro);
+        }
+      }),
+  };
+}
+
 /** @implements {Relogio} */
 export class RelogioFalso {
   #agora;

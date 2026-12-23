@@ -5,7 +5,8 @@ import { LIMITE_TEXTO, sugestoesPorPartida } from '../../jogo/regras.js';
 import { sugerir } from '../../jogo/sugestoes.js';
 import { inicioDaPalavra, limparRascunho, semAcento } from '../../jogo/texto.js';
 import { html, useEffect, useLayoutEffect, useRef, useState } from '../../vendor/preact.js';
-import { Avatar, Cronometro, Icone, contar } from './basicos.js';
+import { contar } from '../texto.js';
+import { Avatar, Cronometro, Icone } from './basicos.js';
 
 /**
  * @typedef {import('../../jogo/tipos.js').Rascunho} Rascunho
@@ -161,7 +162,7 @@ export function Escrita({ loja, partida }) {
           aria-autocomplete="list"
           aria-controls=${nomes.length > 0 ? 'mencoes' : undefined}
           aria-activedescendant=${nomes.length > 0 ? `mencao-${nomes[escolhida]}` : undefined}
-          placeholder=${aberta ? 'Escreva como você, ou como uma IA escreveria' : ''}
+          placeholder=${aberta ? 'Escreva como você ou como a IA' : ''}
           maxlength=${LIMITE_TEXTO}
           enterkeyhint="done"
           autocomplete="off"

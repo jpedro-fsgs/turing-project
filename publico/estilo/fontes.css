@@ -1,0 +1,34 @@
+/*
+ * As fontes do Alvorada, servidas daqui mesmo: a página não fala com mais ninguém.
+ * Vieram do Fontsource 5.3.1, só com o alfabeto latino, e as licenças estão com elas.
+ */
+@font-face {
+  font-family: 'Funnel Display';
+  font-weight: 800;
+  font-display: swap;
+  src: url('../fontes/funnel-display-800.woff2') format('woff2');
+}
+@font-face {
+  font-family: Geologica;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../fontes/geologica-400.woff2') format('woff2');
+}
+@font-face {
+  font-family: Geologica;
+  font-weight: 500;
+  font-display: swap;
+  src: url('../fontes/geologica-500.woff2') format('woff2');
+}
+@font-face {
+  font-family: Geologica;
+  font-weight: 600;
+  font-display: swap;
+  src: url('../fontes/geologica-600.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Geist Mono';
+  font-weight: 400;
+  font-display: swap;
+  src: url('../fontes/geist-mono-400.woff2') format('woff2');
+}

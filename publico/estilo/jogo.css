@@ -155,9 +155,24 @@ body {
 .pontuacao dt {
   color: var(--texto-2);
 }
+.pontuacao dt span {
+  display: block;
+  color: var(--texto-3);
+  font-size: 12px;
+  line-height: 16px;
+}
 .pontuacao dd {
+  flex: none;
   color: var(--texto);
   font: 400 13px/20px var(--font-mono);
+}
+
+/* O texto da chave pode ter mais de uma linha: ela fica junto da primeira. */
+.av-escolha.chave {
+  align-items: flex-start;
+}
+.chave .av-campo__ajuda {
+  display: block;
 }
 
 .toast {
@@ -331,6 +346,14 @@ dialog.av-modal::backdrop {
   font-size: 12px;
   line-height: 16px;
 }
+.comando {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  padding: var(--space-1) 0 var(--space-3);
+  color: var(--texto-2);
+  font-size: 13px;
+}
 .lateral__fim {
   display: grid;
   padding-top: var(--space-2);
@@ -456,6 +479,12 @@ dialog.av-modal::backdrop {
   width: 16px;
   height: 16px;
 }
+.gente__pe {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-5);
+}
 .ajustes__chaves {
   display: grid;
   gap: var(--space-3);
@@ -512,6 +541,30 @@ dialog.av-modal::backdrop {
   font: 500 13px/18px var(--font-sans);
 }
 
+/* A memória das rodadas: fechada, é uma linha entre a pergunta e a conversa. */
+.passadas {
+  max-width: 720px;
+  border: 1px solid var(--linha);
+  background: var(--superficie-baixa);
+}
+.passadas > summary {
+  padding: var(--space-3) var(--space-4);
+  color: var(--texto-2);
+  font: 500 13px/18px var(--font-sans);
+  cursor: pointer;
+}
+.passadas > summary::marker {
+  color: var(--texto-3);
+}
+.passadas[open] > summary {
+  color: var(--texto);
+}
+.passadas__corpo {
+  display: grid;
+  gap: var(--space-4);
+  padding: 0 var(--space-4) var(--space-4);
+}
+
 .conversa,
 .fala {
   display: grid;
@@ -535,6 +588,39 @@ dialog.av-modal::backdrop {
   grid-template-columns: 32px minmax(0, 1fr);
   gap: var(--space-3);
   padding: var(--space-2) 0;
+}
+.mensagem:has(> .moderar__abrir) {
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+}
+.moderar__abrir {
+  width: 36px;
+  height: 36px;
+  color: var(--texto-3);
+}
+.moderar__abrir svg {
+  width: 16px;
+  height: 16px;
+}
+.moderar {
+  display: grid;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3) !important;
+}
+.moderar li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--linha);
+  color: var(--texto);
+  overflow-wrap: anywhere;
+}
+.moderar .av-btn {
+  flex: none;
+}
+.av-modal__corpo > p + p {
+  margin-top: var(--space-2);
 }
 .mensagem__autor {
   color: var(--texto-2);
@@ -639,7 +725,10 @@ dialog.av-modal::backdrop {
   box-shadow: none;
 }
 .corrida > textarea::placeholder {
+  overflow: hidden;
   color: var(--texto-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .token {
   padding: 3px 0;
@@ -742,6 +831,19 @@ dialog.av-modal::backdrop {
 label.carta {
   cursor: pointer;
 }
+/* Quem comanda a sala tem um botão a mais na carta, e ele não pode ficar dentro do rótulo. */
+.carta-caixa {
+  position: relative;
+  display: grid;
+}
+.carta-caixa > .moderar__abrir {
+  position: absolute;
+  right: var(--space-2);
+  bottom: var(--space-2);
+}
+.carta-caixa:has(> .moderar__abrir) .carta__dito {
+  padding-right: var(--space-6);
+}
 .carta--marcada {
   border-color: var(--linha-forte);
 }
@@ -772,6 +874,17 @@ label.carta {
 
 /* ─── Placar e replay ───────────────────────────────────────────────────── */
 
+.desempenho {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+  width: 100%;
+}
+.desempenho li {
+  display: grid;
+  align-content: start;
+  gap: var(--space-1);
+}
 .fim .av-tabela-caixa {
   width: 100%;
 }
@@ -801,10 +914,11 @@ label.carta {
 .abas .av-aba {
   flex: none;
 }
-.replay {
+.abas__painel {
   display: grid;
   gap: var(--space-4);
   width: 100%;
+  min-width: 0;
 }
 .votos {
   display: grid;
@@ -911,7 +1025,7 @@ label.carta {
   .mencoes__nome:hover {
     background: var(--superficie-hover);
   }
-  fieldset:enabled > label.carta:hover {
+  label.carta:hover {
     border-color: var(--linha-forte);
   }
 }
@@ -927,6 +1041,13 @@ label.carta {
   }
   .mencoes__nome {
     height: 44px;
+  }
+  .moderar__abrir {
+    width: 44px;
+    height: 44px;
+  }
+  .passadas > summary {
+    padding: 13px var(--space-4);
   }
 }
 

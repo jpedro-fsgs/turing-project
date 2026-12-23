@@ -31,7 +31,13 @@ function App({ loja, convite, memoria, tema: temaInicial, soTreino }) {
   const [tema, setTema] = useState(temaInicial ?? 'escuro');
   /** O placar que a pessoa já fechou, para voltar à sala. */
   const [fechado, setFechado] = useState(/** @type {number | null} */ (null));
-  useEffect(() => loja.assinar(() => atualizar((n) => n + 1)), [loja]);
+  useEffect(() => {
+    const redesenhar = () => atualizar((n) => n + 1);
+    const largar = loja.assinar(redesenhar);
+    // Isto roda depois de a página pintar, e a sala pode ter chegado antes.
+    redesenhar();
+    return largar;
+  }, [loja]);
   usarAlturaVisivel();
 
   const trocarTema = () => {
@@ -57,16 +63,20 @@ function App({ loja, convite, memoria, tema: temaInicial, soTreino }) {
   }
 
   const acabou = partida?.fase === 'fim';
-  const jogando = partida !== null && !acabou;
   const noPlacar = acabou && fechado !== partida.inicioEm;
+  // Quem está na plateia sai sem perder nada.
+  const joga = partida !== null && !acabou && partida.papel !== 'plateia';
+  const aviso = soTreino
+    ? 'O treino acaba aqui, sem placar.'
+    : 'A partida segue sem você. Se voltar pelo convite, você entra na plateia.';
   return html`<${Moldura}
     loja=${loja}
     botaoTema=${botaoTema}
-    sair=${jogando ? 'Sair da partida' : 'Sair da sala'}
-    aviso=${jogando ? 'A partida segue sem você, e não dá para voltar a ela.' : undefined}
+    sair=${joga ? 'Sair da partida' : 'Sair da sala'}
+    aviso=${joga ? aviso : undefined}
     lateral=${html`<${LateralDaPartida} loja=${loja} />`}
   >
-    ${jogando
+    ${partida !== null && !acabou
       ? html`<${TelaPartida} loja=${loja} />`
       : noPlacar
         ? html`<${TelaFim} loja=${loja} voltarASala=${() => setFechado(partida.inicioEm)} />`

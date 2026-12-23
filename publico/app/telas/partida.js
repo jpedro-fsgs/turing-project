@@ -1,12 +1,23 @@
 // @ts-check
 import { nomeDa } from '../../jogo/identidades.js';
 import { html, useEffect, useRef, useState } from '../../vendor/preact.js';
-import { Alerta, Avatar, Cronometro, Horizonte, contar, indice } from '../componentes/basicos.js';
+import {
+  Alerta,
+  Avatar,
+  Chave,
+  Cronometro,
+  Horizonte,
+  Pergunta,
+} from '../componentes/basicos.js';
 import { CartasDeVoto, CartasViradas } from '../componentes/cartas.js';
 import { Conversa } from '../componentes/conversa.js';
 import { Escrita } from '../componentes/escrita.js';
+import { Moderar } from '../componentes/moderar.js';
+import { Passadas } from '../componentes/passadas.js';
+import { contar, indice } from '../texto.js';
 
 /**
+ * @typedef {import('../../jogo/tipos.js').Identidade} Identidade
  * @typedef {import('../../jogo/tipos.js').Revelacao} Revelacao
  * @typedef {import('../../jogo/tipos.js').VistaPartida} VistaPartida
  * @typedef {import('../loja.js').Loja} Loja
@@ -15,8 +26,15 @@ import { Escrita } from '../componentes/escrita.js';
 /** @param {{ loja: Loja }} props */
 export function TelaPartida({ loja }) {
   const partida = /** @type {VistaPartida} */ (loja.jogo.partida);
-  const { fase, rodada, pergunta, config, revelacao } = partida;
+  const { fase, rodada, pergunta, revelacao } = partida;
   const [escolha, setEscolha] = useState(partida.voto);
+  /** De quem são as mensagens abertas para apagar. O nome só vale na rodada em que foi visto. */
+  const [moderando, setModerando] = useState(
+    /** @type {{ rodada: number, quem: Identidade | 'voce' } | null} */ (null),
+  );
+  const moderar = loja.jogo.sala?.comando
+    ? (/** @type {Identidade | 'voce'} */ quem) => setModerando({ rodada, quem })
+    : undefined;
   const titulo = useRef(/** @type {HTMLElement | null} */ (null));
 
   useEffect(() => {
@@ -30,20 +48,24 @@ export function TelaPartida({ loja }) {
   return html`<main class="av-app__principal partida" tabindex="0">
       <${Etapas} partida=${partida} />
       <header class="rodada">
-        <p class="rodada__conta">
-          ${config.modo === 'eliminacao' ? `Rodada ${rodada}, no máximo ${config.rodadas}` : `Rodada ${rodada} de ${config.rodadas}`}
-        </p>
+        <p class="rodada__conta">${contarRodada(partida)}</p>
         <h1 class="titulo-pagina">${pergunta ?? 'Conversa livre'}</h1>
       </header>
+      <${Passadas} passadas=${loja.jogo.passadas.filter((r) => r.numero < rodada)} />
       ${comCartas &&
       html`<h2 ref=${titulo} tabindex="-1" class="titulo-secao rodada__virada">
-        ${revelacao ? contarRevelacao(revelacao) : partida.podeVotar ? 'Quem é a IA' : 'A sala está votando'}
+        ${revelacao ? contarRevelacao(partida, revelacao) : partida.podeVotar ? 'Quem é a IA' : 'A sala está votando'}
       </h2>`}
       ${revelacao
         ? html`<${CartasViradas} partida=${partida} revelacao=${revelacao} />`
         : fase === 'votacao'
-          ? html`<${CartasDeVoto} partida=${partida} escolha=${escolha} escolher=${setEscolha} />`
-          : html`<${Conversa} partida=${partida} />`}
+          ? html`<${CartasDeVoto}
+              partida=${partida}
+              escolha=${escolha}
+              escolher=${setEscolha}
+              moderar=${moderar}
+            />`
+          : html`<${Conversa} partida=${partida} moderar=${moderar} />`}
     </main>
     <section class="painel" aria-label=${NOME_DO_PAINEL[fase] ?? 'Sua mensagem'}>
       ${partida.fimEm !== null &&
@@ -53,7 +75,22 @@ export function TelaPartida({ loja }) {
         deslocamento=${loja.jogo.deslocamento}
       />`}
       <${Painel} loja=${loja} partida=${partida} escolha=${escolha} />
-    </section>`;
+    </section>
+    ${moderando?.rodada === rodada &&
+    html`<${Moderar}
+      loja=${loja}
+      partida=${partida}
+      quem=${moderando.quem}
+      aoFechar=${() => setModerando(null)}
+    />`}`;
+}
+
+/** @param {VistaPartida} partida */
+function contarRodada({ rodada, config, vidas }) {
+  if (config.modo === 'classico') return `Rodada ${rodada} de ${config.rodadas}`;
+  const conta = `Rodada ${rodada}, no máximo ${config.rodadas}`;
+  if (config.ias !== 1) return conta;
+  return `${conta}. ${vidas ? 'A IA ainda tem uma vida extra' : 'A IA já gastou a vida extra'}`;
 }
 
 /** @type {Partial<Record<VistaPartida['fase'], string>>} */
@@ -84,16 +121,22 @@ function Etapas({ partida }) {
 
 /** O que cabe à pessoa fazer agora. @param {{ loja: Loja, partida: VistaPartida, escolha: string | null }} props */
 function Painel({ loja, partida, escolha }) {
-  if (partida.fase === 'votacao') return html`<${Voto} loja=${loja} partida=${partida} escolha=${escolha} />`;
-  if (partida.revelacao) {
-    return html`<${Pontos} loja=${loja} partida=${partida} revelacao=${partida.revelacao} />`;
+  const { fase, papel, revelacao } = partida;
+  if (papel !== 'plateia') {
+    if (fase === 'votacao') return html`<${Voto} loja=${loja} partida=${partida} escolha=${escolha} />`;
+    if (revelacao) return html`<${Pontos} loja=${loja} partida=${partida} revelacao=${revelacao} />`;
+    if (papel === 'escreve') return html`<${Escrita} loja=${loja} partida=${partida} />`;
   }
-  if (partida.papel === 'escreve') return html`<${Escrita} loja=${loja} partida=${partida} />`;
-  return html`<${Alerta} tipo="info" titulo=${PLATEIA[partida.papel][0]}>${PLATEIA[partida.papel][1]}<//>`;
+  const [titulo, texto] = SEM_ESCREVER[papel];
+  return html`<${Alerta} tipo="info" titulo=${titulo}>${texto}<//>`;
 }
 
 /** Para quem está na rodada sem escrever. */
-const PLATEIA = Object.freeze({
+const SEM_ESCREVER = Object.freeze({
+  plateia: [
+    'Você está na plateia',
+    'A partida já tinha começado. Assista a esta, com nomes sorteados para você também, e jogue a próxima.',
+  ],
   banco: ['Uma IA sentou no seu lugar', 'Nesta rodada você só lê, e vota no fim.'],
   eliminado: [
     'Você saiu da mesa',
@@ -138,11 +181,13 @@ function Voto({ loja, partida, escolha }) {
   </div>`;
 }
 
-/** O título da revelação. @param {Revelacao} r */
-function contarRevelacao(r) {
+/** O título da revelação. @param {VistaPartida} partida @param {Revelacao} r */
+function contarRevelacao({ config }, r) {
   if (r.modo === 'eliminacao') {
-    if (r.eliminado === 'voce') return 'Você saiu da mesa';
-    if (r.eliminado) return `${nomeDa(r.eliminado)} saiu, e era ${r.eliminadoEraIa ? 'a IA' : 'gente'}`;
+    if (r.poupada) return `${nomeDa(r.poupada)} era a IA, e gastou a vida extra`;
+    if (r.eliminado === 'voce') return 'A sala achou que a IA era você';
+    const quem = r.eliminadoEraIa ? (config.ias === 2 ? 'uma das IAs' : 'a IA') : 'gente';
+    if (r.eliminado) return `${nomeDa(r.eliminado)} saiu, e era ${quem}`;
     return r.empate ? 'Deu empate e ninguém saiu' : 'Ninguém votou e ninguém saiu';
   }
   const nomes = (r.ias ?? []).map(nomeDa);
@@ -150,17 +195,23 @@ function contarRevelacao(r) {
   return nomes.length === 1 ? `${nomes[0]} era a IA` : `${nomes.join(' e ')} eram as IAs`;
 }
 
-/** De onde vieram os pontos da rodada. @param {Revelacao} r */
-function explicarPontos({ pontos, acertou, ias }) {
-  if (!pontos) return 'Dizer agora quem acertou entregaria a IA';
+/** De onde vieram os pontos da rodada, ou o que muda nela. @param {Revelacao} r */
+function explicarPontos({ pontos, acertou, ias, recebidos, poupada, eliminado }) {
+  if (!pontos) {
+    if (poupada) return 'Ela continua na mesa, com outro nome. Achem de novo para vencer';
+    if (eliminado === 'voce') return 'Você sai da mesa, e continua lendo e votando';
+    return 'Dizer agora quem acertou entregaria a IA';
+  }
   const quantas = ias?.length ?? 0;
   const alguma = quantas > 1 ? 'uma IA' : 'a IA';
   let voto = 'não votou';
   if (acertou === true) voto = `${quantas ? `achou ${alguma}` : 'viu que só tinha gente'} (+${pontos.acerto})`;
   if (acertou === false) voto = quantas ? `não achou ${alguma}` : 'viu IA onde não tinha';
-  return pontos.votosRecebidos > 0
-    ? `Você ${voto} e passou por IA (+${pontos.votosRecebidos})`
-    : `Você ${voto} e ninguém achou que era você`;
+  const meus = recebidos.find((r) => r.autor === 'voce')?.votos;
+  if (meus === undefined) return `Você ${voto}`;
+  if (meus === 0) return `Você ${voto}, e ninguém achou que a IA era você`;
+  const noLugar = quantas > 0 ? ` no lugar ${quantas > 1 ? 'delas' : 'dela'}` : '';
+  return `Você ${voto} e levou ${contar(meus, 'voto', 'votos')}${noLugar} (+${pontos.votosRecebidos})`;
 }
 
 /** @param {{ loja: Loja, partida: VistaPartida, revelacao: Revelacao }} props */
@@ -192,18 +243,48 @@ function Pontos({ loja, partida, revelacao }) {
 
 /** O que a barra lateral conta durante a partida. @param {{ loja: Loja }} props */
 export function LateralDaPartida({ loja }) {
-  const { partida, saldo } = loja.jogo;
+  const { partida, saldo, sala } = loja.jogo;
   if (!partida || partida.fase === 'fim') return null;
   const { rodada, pontos, outros, papel, config } = partida;
   return html`<h2 class="av-lateral__grupo">Partida</h2>
     <dl class="pontuacao">
       <div><dt>Rodada</dt><dd>${rodada}/${config.rodadas}</dd></div>
       ${pontos !== null && html`<div><dt>Seus pontos</dt><dd>${pontos}</dd></div>`}
-      ${config.sugestoes && html`<div><dt>Palavras de IA</dt><dd>${saldo}</dd></div>`}
+      ${papel !== 'plateia' &&
+      config.sugestoes &&
+      html`<div><dt>Palavras de IA</dt><dd>${saldo}</dd></div>`}
     </dl>
     <h2 class="av-lateral__grupo">Nesta rodada</h2>
     <ul class="lateral__gente">
       ${outros.map((n) => html`<li key=${n}><${Avatar} quem=${n} />${nomeDa(n)}</li>`)}
       ${papel === 'escreve' && html`<li><${Avatar} quem="voce" />Você</li>`}
-    </ul>`;
+    </ul>
+    ${sala?.comando && html`<${Comando} loja=${loja} trancada=${sala.trancada} />`}`;
+}
+
+/** O que quem comanda a sala faz com a partida andando. @param {{ loja: Loja, trancada: boolean }} props */
+function Comando({ loja, trancada }) {
+  const [encerrando, setEncerrando] = useState(false);
+  return html`<h2 class="av-lateral__grupo">Você comanda a sala</h2>
+    <div class="comando">
+      <${Chave}
+        ligada=${trancada}
+        aoMudar=${(/** @type {boolean} */ ligada) => loja.enviar({ tipo: 'trancar', trancada: ligada })}
+      >
+        Trancar a sala
+      <//>
+      <button type="button" class="av-btn av-btn--secundaria" onClick=${() => setEncerrando(true)}>
+        Encerrar partida
+      </button>
+    </div>
+    ${encerrando &&
+    html`<${Pergunta}
+      titulo="Encerrar a partida?"
+      confirmar="Encerrar partida"
+      desistir="Continuar jogando"
+      aoConfirmar=${() => loja.enviar({ tipo: 'encerrar' })}
+      aoFechar=${() => setEncerrando(false)}
+    >
+      Todos vão para o placar, com as rodadas que já acabaram. Esta não vale pontos.
+    <//>`}`;
 }

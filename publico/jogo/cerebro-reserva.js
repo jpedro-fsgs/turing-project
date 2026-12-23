@@ -1,29 +1,26 @@
 // @ts-check
 /**
  * @typedef {import('./tipos.js').Cerebro} Cerebro
+ * @typedef {import('./tipos.js').Elenco} Elenco
  * @typedef {import('./tipos.js').Pedido} Pedido
  * @typedef {import('./tipos.js').Relogio} Relogio
  */
 
+/** @typedef {{ relogio: Relogio, aoFalhar: (erro: unknown) => void }} Casa */
+
 /**
- * Um cérebro que tenta o principal e, se ele falha ou demora, usa a reserva. A
- * partida nunca espera além do prazo por um modelo que não responde.
- *
- * @param {object} o
- * @param {Cerebro} o.principal
- * @param {Cerebro} o.reserva
- * @param {Relogio} o.relogio
- * @param {(erro: unknown) => void} o.aoFalhar
- * @returns {Cerebro}
+ * Tenta até o prazo e, se falhar ou demorar, desiste. A partida nunca espera
+ * por um modelo que não responde.
+ * @param {Casa} casa
  */
-export function comReserva({ principal, reserva, relogio, aoFalhar }) {
+function dentroDoPrazo({ relogio, aoFalhar }) {
   /**
    * @template T
    * @param {Pedido} pedido
    * @param {(pedido: Pedido) => Promise<T>} tentar
-   * @param {() => Promise<T>} desistir
+   * @param {() => T | Promise<T>} desistir
    */
-  async function comPrazo(pedido, tentar, desistir) {
+  return async function comPrazo(pedido, tentar, desistir) {
     const controle = new AbortController();
     const sinal = AbortSignal.any([pedido.sinal, controle.signal]);
     const cancelar = relogio.depois(pedido.prazo, () =>
@@ -38,8 +35,16 @@ export function comReserva({ principal, reserva, relogio, aoFalhar }) {
     } finally {
       cancelar();
     }
-  }
+  };
+}
 
+/**
+ * Um cérebro que tenta o principal e, se ele não der conta, usa a reserva.
+ * @param {Casa & { principal: Cerebro, reserva: Cerebro }} o
+ * @returns {Cerebro}
+ */
+export function comReserva({ principal, reserva, ...casa }) {
+  const comPrazo = dentroDoPrazo(casa);
   return {
     escrever: (ctx, pedido) =>
       comPrazo(
@@ -52,6 +57,24 @@ export function comReserva({ principal, reserva, relogio, aoFalhar }) {
         pedido,
         (p) => principal.votar(ctx, p),
         () => reserva.votar(ctx, pedido),
+      ),
+  };
+}
+
+/**
+ * Um elenco que, sem resposta, não escreve por ninguém: cada simulado fica com
+ * as frases prontas dele.
+ * @param {Casa & { principal: Elenco }} o
+ * @returns {Elenco}
+ */
+export function elencoComPrazo({ principal, ...casa }) {
+  const comPrazo = dentroDoPrazo(casa);
+  return {
+    escrever: (ctx, pedido) =>
+      comPrazo(
+        pedido,
+        (p) => principal.escrever(ctx, p),
+        () => new Map(),
       ),
   };
 }

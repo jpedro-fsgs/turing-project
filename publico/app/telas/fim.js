@@ -1,6 +1,10 @@
 // @ts-check
-import { html, useRef, useState } from '../../vendor/preact.js';
-import { Alerta, Avatar, contar, indice, usarFocoInicial } from '../componentes/basicos.js';
+import { html, useState } from '../../vendor/preact.js';
+import { Abas } from '../componentes/abas.js';
+import { Alerta, Avatar, usarFocoInicial } from '../componentes/basicos.js';
+import { Copiar } from '../componentes/copiar.js';
+import { avaliar, contarIa, intitular, resumir } from '../desfecho.js';
+import { contar, indice, juntarNomes } from '../texto.js';
 
 /**
  * @typedef {import('../../jogo/tipos.js').Fim} Fim
@@ -18,31 +22,36 @@ export function TelaFim({ loja, voltarASala }) {
   const sala = /** @type {VistaSala} */ (loja.jogo.sala);
   const partida = /** @type {VistaPartida} */ (loja.jogo.partida);
   const fim = /** @type {Fim} */ (partida.fim);
-  const comando = sala.eu === sala.anfitriao;
+  const { comando, fechando } = sala;
+  const resumo = resumir(fim, comando);
   const titulo = usarFocoInicial();
   return html`<main class="av-app__principal">
       <div class="fim">
         <header>
-          <h1 ref=${titulo} tabindex="-1" class="titulo-pagina">${veredito(fim)}</h1>
-          <p class="apoio">${resumo(fim)}</p>
+          <h1 ref=${titulo} tabindex="-1" class="titulo-pagina">${intitular(fim)}</h1>
+          ${resumo && html`<p class="apoio">${resumo}</p>`}
         </header>
-        <${Placar} fim=${fim} />
+        <${Desempenho} fim=${fim} />
+        ${fim.rodadas.some((r) => !r.interrompida) && html`<${Placar} fim=${fim} />`}
         <${DaIa} fim=${fim} />
         ${fim.rodadas.length > 0 && html`<${Replay} rodadas=${fim.rodadas} />`}
         <${Tokens} fim=${fim} />
+        ${sala.gravacao && html`<${Gravacao} sala=${sala} numero=${sala.gravacao} />`}
       </div>
     </main>
     <section class="painel" aria-label="Próxima partida">
-      ${erro && html`<${Alerta} tipo="perigo">${erro.mensagem}<//>`}
+      ${fechando && html`<${Reinicio} />`}
+      ${erro && !fechando && html`<${Alerta} tipo="perigo">${erro.mensagem}<//>`}
       <div class="painel__linha painel__linha--fim">
         <button
           type="button"
-          class="av-btn av-btn--g ${comando ? 'av-btn--secundaria' : 'av-btn--primaria'}"
+          class="av-btn av-btn--g ${comando && !fechando ? 'av-btn--secundaria' : 'av-btn--primaria'}"
           onClick=${voltarASala}
         >
           Voltar à sala
         </button>
         ${comando &&
+        !fechando &&
         html`<button
           type="button"
           class="av-btn av-btn--primaria av-btn--g"
@@ -54,33 +63,36 @@ export function TelaFim({ loja, voltarASala }) {
     </section>`;
 }
 
-/** @param {Fim} fim */
-function veredito({ motivo, veredito: quem, ias }) {
-  const varias = ias.length > 1;
-  if (motivo === 'ia-fora') return varias ? 'A sala tirou as IAs da mesa' : 'A sala tirou a IA da mesa';
-  if (motivo === 'ia-venceu') return varias ? 'As IAs sobraram na mesa' : 'A IA ficou até o fim';
-  if (quem === null) return 'Nenhuma IA apareceu nesta partida';
-  if (quem === 'sala') return varias ? 'A sala desmascarou as IAs' : 'A sala desmascarou a IA';
-  return varias ? 'As IAs enganaram a sala' : 'A IA enganou a sala';
+/** O servidor vai desligar para se atualizar. */
+export function Reinicio() {
+  return html`<${Alerta} tipo="aviso" titulo="O servidor vai reiniciar">
+    Esta sala não começa outra partida. Crie uma nova daqui a um minuto.
+  <//>`;
 }
 
-/** @param {Fim} fim */
-function resumo({ motivo, votosNaIa, votosPossiveis, ias }) {
-  const partes = [];
-  if (motivo === 'poucos') partes.push('A partida acabou antes, por falta de gente.');
-  if (votosPossiveis > 0) {
-    partes.push(
-      `De ${contar(votosPossiveis, 'voto possível', 'votos possíveis')}, ${votosNaIa} ${votosNaIa === 1 ? 'foi' : 'foram'} ${ias.length > 1 ? 'nas IAs' : 'na IA'}.`,
-    );
-  }
-  return partes.join(' ');
+/** Como a pessoa se saiu nos dois objetivos do jogo. @param {{ fim: Fim }} props */
+function Desempenho({ fim }) {
+  const partes = fim.voce ? avaliar(fim.voce) : [];
+  if (partes.length === 0) return null;
+  return html`<section aria-labelledby="titulo-voce">
+    <h2 id="titulo-voce" class="titulo-secao">Como você se saiu</h2>
+    <ul class="desempenho">
+      ${partes.map(
+        ({ titulo, conta, texto }) => html`<li key=${titulo} class="av-card av-card--compacto">
+          <h3 class="av-card__titulo">${titulo}</h3>
+          <p class="av-kpi">${conta}</p>
+          <p class="apoio">${texto}</p>
+        </li>`,
+      )}
+    </ul>
+  </section>`;
 }
 
 /** @param {{ fim: Fim }} props */
 function Placar({ fim }) {
-  const { placar } = fim;
+  const { placar, impostores } = fim;
   const detetive = melhores(placar, 'acertos');
-  const impostor = melhores(placar, 'votosRecebidos');
+  const passaram = new Set(impostores.map((i) => i.nome));
   return html`<section aria-labelledby="titulo-placar">
     <h2 id="titulo-placar" class="titulo-secao">Placar</h2>
     <div class="av-tabela-caixa">
@@ -104,7 +116,7 @@ function Placar({ fim }) {
                   ${l.voce && html`<span class="av-badge av-badge--primaria">Você</span>`}
                   ${l.tipo === 'simulado' && html`<span class="av-badge">Simulado</span>`}
                   ${detetive.has(l.nome) && html`<span class="av-badge">Melhor detetive</span>`}
-                  ${impostor.has(l.nome) && html`<span class="av-badge">Melhor impostor</span>`}
+                  ${passaram.has(l.nome) && html`<span class="av-badge">Passou pela IA</span>`}
                 </span>
               </td>
               <td class="num forte" data-rotulo="Pontos">${l.pontos}</td>
@@ -122,7 +134,7 @@ function Placar({ fim }) {
 /**
  * Quem lidera uma coluna. Se todo mundo empata, ninguém se destacou.
  * @param {LinhaPlacar[]} placar
- * @param {'acertos' | 'votosRecebidos'} coluna
+ * @param {'acertos'} coluna
  */
 function melhores(placar, coluna) {
   const topo = Math.max(...placar.map((l) => l[coluna]));
@@ -141,11 +153,7 @@ function DaIa({ fim }) {
           <${Avatar} quem="ia" grande />
           <div>
             <p class="da-ia__pontos"><span class="av-kpi">${ia.pontos}</span> pontos ${fim.ias.length > 1 ? `da ${ia.nome}` : ''}</p>
-            <p class="apoio">
-              ${contar(ia.votosContra, 'voto contra', 'votos contra')} e${' '}
-              ${contar(ia.blefes, 'mensagem cortada', 'mensagens cortadas')} de propósito.
-              ${' '}${origem(ia)}
-            </p>
+            <p class="apoio">${contarIa(ia)}</p>
           </div>
         </li>`,
       )}
@@ -156,46 +164,19 @@ function DaIa({ fim }) {
   </section>`;
 }
 
-/** @param {Fim['ias'][number]} ia */
-function origem({ mensagens, reservas }) {
-  if (mensagens === 0 || reservas === 0) return '';
-  if (reservas === mensagens) return 'Jogou só com frases prontas.';
-  return `Em ${reservas} de ${contar(mensagens, 'mensagem', 'mensagens')} o modelo não respondeu, e saíram frases prontas.`;
-}
-
 /** A partida de novo, agora com os nomes de verdade. @param {{ rodadas: RodadaAberta[] }} props */
 function Replay({ rodadas }) {
   const [aberta, setAberta] = useState(0);
-  const abas = useRef(/** @type {HTMLElement | null} */ (null));
   const r = rodadas[aberta];
-  const aoTeclar = (/** @type {KeyboardEvent} */ e) => {
-    const passo = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
-    if (!passo) return;
-    e.preventDefault();
-    const nova = (aberta + passo + rodadas.length) % rodadas.length;
-    setAberta(nova);
-    /** @type {HTMLElement | undefined} */ (abas.current?.children[nova])?.focus();
-  };
   return html`<section aria-labelledby="titulo-replay">
     <h2 id="titulo-replay" class="titulo-secao">Quem disse o quê</h2>
-    <div ref=${abas} class="av-abas abas" role="tablist" aria-labelledby="titulo-replay" onKeyDown=${aoTeclar}>
-      ${rodadas.map(
-        (rodada, i) => html`<button
-          key=${rodada.numero}
-          id="aba-${i}"
-          type="button"
-          class="av-aba"
-          role="tab"
-          aria-selected=${i === aberta}
-          aria-controls="replay"
-          tabindex=${i === aberta ? 0 : -1}
-          onClick=${() => setAberta(i)}
-        >
-          Rodada ${rodada.numero}
-        </button>`,
-      )}
-    </div>
-    <div id="replay" role="tabpanel" aria-labelledby="aba-${aberta}" class="replay">
+    <${Abas}
+      id="replay"
+      titulo="titulo-replay"
+      nomes=${rodadas.map((rodada) => `Rodada ${rodada.numero}`)}
+      aberta=${aberta}
+      abrir=${setAberta}
+    >
       <h3 class="av-card__titulo">${r.pergunta ?? 'Conversa livre'}</h3>
       ${naMesa(r) && html`<p class="apoio">${naMesa(r)}</p>`}
       ${r.falas.map(
@@ -206,16 +187,17 @@ function Replay({ rodadas }) {
           </ul>
         </div>`,
       )}
-      <h4 class="fala__numero">Votos</h4>
-      <ul class="votos">
-        ${r.votos.map(
-          (v) => html`<li key=${v.de}>
-            <strong>${v.de}</strong> ${contarVoto(r, v)}
-            ${v.certo && html`<span class="av-badge av-badge--primaria">Acertou</span>`}
-          </li>`,
-        )}
-      </ul>
-    </div>
+      ${r.votos.length > 0 &&
+      html`<h4 class="fala__numero">Votos</h4>
+        <ul class="votos">
+          ${r.votos.map(
+            (v) => html`<li key=${v.de}>
+              <strong>${v.de}</strong> ${contarVoto(r, v)}
+              ${v.certo && html`<span class="av-badge av-badge--primaria">Acertou</span>`}
+            </li>`,
+          )}
+        </ul>`}
+    <//>
   </section>`;
 }
 
@@ -227,11 +209,10 @@ function naMesa(r) {
     partes.push(`${juntarNomes(r.banco)} ${r.banco.length > 1 ? 'deram' : 'deu'} lugar à IA.`);
   }
   if (r.eliminado) partes.push(`${r.eliminado} saiu na votação.`);
+  if (r.poupada) partes.push(`${r.poupada} foi achada, e gastou a vida extra.`);
+  if (r.interrompida) partes.push('A partida foi encerrada aqui, antes da votação.');
   return partes.join(' ');
 }
-
-/** @param {string[]} nomes */
-const juntarNomes = (nomes) => new Intl.ListFormat('pt-BR').format(nomes);
 
 /** @param {RodadaAberta} r @param {RodadaAberta['votos'][number]} v */
 function contarVoto(r, v) {
@@ -248,11 +229,14 @@ function Reaberta({ m }) {
       <p class="mensagem__cabeca">
         <strong class="mensagem__autor">${m.voce ? 'Você' : m.nome}</strong>
         ${m.cortada && html`<span class="av-badge">${m.blefe ? 'Corte de propósito' : 'Cortada'}</span>`}
+        ${m.silencio && m.blefe && html`<span class="av-badge">Silêncio de propósito</span>`}
         ${!m.silencio && html`<span class="av-indice">${contar(m.tokens, 'token', 'tokens')}</span>`}
       </p>
       <p class="mensagem__texto">
         ${m.silencio
-          ? html`<span class="silencio">ficou em silêncio</span>`
+          ? html`<span class="silencio">
+              ${m.removida ? 'mensagem apagada por quem comanda a sala' : 'ficou em silêncio'}
+            </span>`
           : m.trechos.map((t, i) =>
               'texto' in t ? t.texto : html`<span key=${i} class="mencao">@${t.mencao}</span>`,
             )}
@@ -273,4 +257,26 @@ function Tokens({ fim }) {
     costuma gastar um pouco mais que o inglês: menos palavras cabem inteiras no vocabulário do
     tokenizador, e o resto sai em pedaços.
   </p>`;
+}
+
+/**
+ * O número com que a partida foi gravada. É a única forma de pedir para apagar,
+ * porque a gravação não tem nome de ninguém.
+ * @param {{ sala: VistaSala, numero: string }} props
+ */
+function Gravacao({ sala, numero }) {
+  const dias = sala.registro?.dias ?? 0;
+  return html`<section aria-labelledby="titulo-gravacao">
+    <h2 id="titulo-gravacao" class="titulo-secao">Esta partida ficou gravada</h2>
+    <p class="apoio">
+      Sem os apelidos, com o número <code>${numero}</code>. Para apagar, passe o número a quem cuida
+      deste servidor.${dias > 0 && ` Ela some sozinha em ${contar(dias, 'dia', 'dias')}.`}
+    </p>
+    <${Copiar}
+      texto=${numero}
+      botao="Copiar número"
+      feito="Número copiado"
+      aMao="Copie o número da partida"
+    />
+  </section>`;
 }

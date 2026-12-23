@@ -14,8 +14,22 @@ export interface Participante {
   id: IdJogador;
   nome: string;
   tipo: TipoParticipante;
-  /** Falso quando a conexão caiu ou a pessoa saiu. Agentes estão sempre presentes. */
+  /** Falso quando a conexão caiu ou a pessoa saiu. A IA está sempre presente. */
   presente: boolean;
+  /** Só nos simulados: quem ele é, da primeira à última rodada. */
+  personagem?: Personagem;
+}
+
+/** Por que um simulado desconfia de alguém. */
+export type Criterio = 'vocabulario' | 'capricho' | 'destoa' | 'memoria';
+
+/** Um jogador simulado não muda no meio da partida, como uma pessoa não muda. */
+export interface Personagem {
+  temperamento: string;
+  jeito: Jeito;
+  /** De 0 a 1, quanto gosta de fingir que é IA. */
+  imitacao: number;
+  criterio: Criterio;
 }
 
 export interface Config {
@@ -24,13 +38,15 @@ export interface Config {
   ias: 1 | 2 | 'surpresa';
   rodadas: number;
   falas: number;
-  ritmo: 'rapido' | 'normal' | 'calmo';
+  ritmo: 'rapido' | 'normal' | 'calmo' | 'sem-pressa';
   /** Com tema, toda rodada abre com uma pergunta. Livre é conversa sem assunto dado. */
   tema: 'pergunta' | 'livre';
   /** Livre: a IA imita o estilo da sala. Normalizado: todos saem em minúsculas e sem acento. */
   estilo: 'livre' | 'normalizado';
   sugestoes: boolean;
   registrar: boolean;
+  /** Abrir a sala em outra aba devolve o mesmo lugar, em vez de criar outra pessoa. */
+  umPorNavegador: boolean;
 }
 
 export interface Relogio {
@@ -87,11 +103,28 @@ export interface Medidas {
   semAcento: number;
   girias: number;
   emoji: number;
+  /** Fração de mensagens com erro de digitação. */
+  erros: number;
+  /** Fração de vezes em que alguém não escreveu nada. */
+  silencio: number;
+}
+
+/** Como um agente escreve. A IA troca a cada rodada, e o simulado nunca. */
+export interface Jeito {
+  minuscula: boolean;
+  ponto: boolean;
+  girias: boolean;
+  semAcento: boolean;
+  emoji: boolean;
+  /** Chance de uma mensagem sair com erro de digitação. */
+  erros: number;
 }
 
 export interface FalaContada {
   quem: string;
   texto: string;
+  /** Só para quem escreve pelos simulados: qual deles falou. */
+  personagem?: number;
 }
 
 /** Tudo o que um agente sabe ao jogar. Só nomes do mapa dele, como qualquer jogador. */
@@ -108,8 +141,29 @@ export interface Contexto {
   /** Limite prático de caracteres para o tempo que resta. */
   caracteres: number;
   semIaPossivel: boolean;
-  /** Como o próprio agente se saiu nas rodadas anteriores. */
-  anteriores: { mensagens: string[]; votosContra: number; votosPossiveis: number }[];
+  jeito: Jeito;
+  /** Quem o agente decidiu ser nesta rodada, nas palavras dele. Vazio antes da primeira fala. */
+  plano: string;
+  /** As rodadas que já acabaram, inteiras, como o agente as viu. */
+  anteriores: RodadaLembrada[];
+}
+
+/** O que um agente guarda de uma rodada: o mesmo que uma pessoa, e o plano que tinha. */
+export interface RodadaLembrada extends Omit<RodadaPassada, 'falas'> {
+  falas: FalaContada[][];
+  plano: string;
+}
+
+/** O que sabe quem escreve por todos os simulados de uma vez. Quem é a IA, não sabe. */
+export interface ContextoDoElenco extends Contexto {
+  personagens: (Personagem & {
+    /** O número dele, igual em todas as rodadas. */
+    numero: number;
+    identidade: Identidade;
+    nome: string;
+    /** Nesta rodada tenta se passar por IA. */
+    finge: boolean;
+  })[];
 }
 
 export interface Pedido {
@@ -123,6 +177,7 @@ export interface RespostaTexto {
   incompleta: boolean;
   /** Quem escreveu: o nome do modelo, ou "frases prontas". */
   origem: string;
+  plano?: string;
 }
 
 export interface RespostaVoto {
@@ -133,6 +188,11 @@ export interface RespostaVoto {
 export interface Cerebro {
   escrever(contexto: Contexto, pedido: Pedido): Promise<RespostaTexto>;
   votar(contexto: Contexto, pedido: Pedido): Promise<RespostaVoto>;
+}
+
+/** Escreve por todos os simulados numa chamada só. Quem faltar na resposta usa frase pronta. */
+export interface Elenco {
+  escrever(contexto: ContextoDoElenco, pedido: Pedido): Promise<Map<Identidade, RespostaTexto>>;
 }
 
 export interface Tema {
@@ -157,8 +217,11 @@ export interface Mensagem {
   texto: string;
   tokens: number;
   cortada: boolean;
+  /** O agente quis que ela saísse cortada, ou que não saísse. */
   blefe: boolean;
   silencio: boolean;
+  /** Quem comanda a sala apagou. Conta como silêncio, e o texto não fica em lugar nenhum. */
+  removida: boolean;
   sugestoes: string[];
   /** Só nos agentes: o modelo que escreveu, ou "frases prontas". */
   origem: string | null;
@@ -173,7 +236,7 @@ export type Fase =
   | 'revelacao'
   | 'fim';
 
-export type MotivoFim = 'rodadas' | 'ia-fora' | 'ia-venceu' | 'poucos';
+export type MotivoFim = 'rodadas' | 'ia-fora' | 'ia-venceu' | 'poucos' | 'encerrada';
 
 /** Um passo do stream de um autor: um trecho novo, ou o fim da mensagem. */
 export type Publicacao = { autor: IdJogador; trecho: Trecho } | { autor: IdJogador; fim: true };
@@ -185,7 +248,24 @@ export type PublicacaoVista =
 export interface MensagemVista {
   autor: Identidade | 'voce';
   trechos: TrechoVisto[];
-  estado: 'correndo' | 'encerrada' | 'silencio';
+  estado: 'correndo' | 'encerrada' | 'silencio' | 'removida';
+}
+
+/**
+ * Uma rodada que já acabou, como quem estava lá a viu. Os nomes são os daquela
+ * rodada: a Raposa de antes não é a de agora.
+ */
+export interface RodadaPassada {
+  numero: number;
+  pergunta: string | null;
+  falas: MensagemVista[][];
+  /** Quem o jogo contou que era IA. Na eliminação, só a que foi achada. */
+  ias: (Identidade | 'voce')[];
+  /** Falso se ainda havia IA que o jogo não contou quem era. */
+  todasReveladas: boolean;
+  recebidos: { autor: Identidade | 'voce'; votos: number }[];
+  voto: Identidade | 'nenhuma' | null;
+  eliminado: Identidade | 'voce' | null;
 }
 
 export interface Rascunho {
@@ -207,6 +287,8 @@ export interface Revelacao {
   pontos: PontosRodada | null;
   eliminado: Identidade | 'voce' | null;
   eliminadoEraIa: boolean;
+  /** A IA que a sala achou e que ficou por ter vida extra. */
+  poupada: Identidade | null;
   empate: boolean;
   /** Já apertou para continuar. */
   continuou: boolean;
@@ -233,30 +315,64 @@ export interface MensagemAberta {
   cortada: boolean;
   blefe: boolean;
   silencio: boolean;
+  removida: boolean;
   sugestoes: string[];
 }
 
 export interface RodadaAberta {
   numero: number;
   pergunta: string | null;
+  interrompida: boolean;
   ias: string[];
   banco: string[];
   eliminado: string | null;
+  poupada: string | null;
   falas: MensagemAberta[][];
   votos: { de: string; tipo: TipoParticipante; em: string | null; certo: boolean }[];
 }
 
+/** Como uma pessoa se saiu nas duas coisas que o jogo pede. */
+export interface Desempenho {
+  /** Rodadas com IA em que ela pôde votar, e em quantas o voto foi na IA. */
+  rodadas: number;
+  achou: number;
+  /** Todos os votos que levou. */
+  votos: number;
+  /** Rodadas em que escreveu, e em quantas alguém votou nela. */
+  escreveu: number;
+  confundida: number;
+  /** Para onde foram os votos dos outros, sem o dela e sem o das IAs. */
+  outrosNela: number;
+  outrosNaIa: number;
+  /** Quantas vezes a própria IA votou nela. */
+  daIa: number;
+  /** A rodada em que a sala a tirou da mesa, na eliminação. */
+  saiuNa: number | null;
+}
+
 export interface Fim {
   motivo: MotivoFim;
-  /** Quem levou a melhor, ou null se nenhuma IA chegou a jogar. */
-  veredito: 'sala' | 'ia' | null;
+  /**
+   * Quem levou a melhor: a sala, que achou a IA; uma pessoa, que levou mais votos
+   * que ela; ou a própria IA. Null se nenhuma IA chegou a jogar.
+   */
+  veredito: 'sala' | 'impostor' | 'ia' | null;
+  /** Quem a sala confundiu com a IA mais vezes do que achou a de verdade. */
+  impostores: { nome: string; voce: boolean }[];
+  /** Quantas pessoas jogaram, sem os simulados. Uma só é treino. */
+  pessoas: number;
+  /** De quem está olhando, se jogou. */
+  voce: Desempenho | null;
+  /** Só os votos de gente. */
   votosNaIa: number;
   votosPossiveis: number;
   placar: LinhaPlacar[];
   ias: {
     nome: string;
     pontos: number;
+    /** Mensagens que ela cortou no meio de propósito, e vezes em que se calou. */
     blefes: number;
+    silencios: number;
     votosContra: number;
     mensagens: number;
     /** Quantas dessas mensagens saíram das frases prontas, e não do modelo. */
@@ -277,7 +393,7 @@ export interface VistaPartida {
   rodada: number;
   fala: number;
   pergunta: string | null;
-  papel: 'escreve' | 'banco' | 'eliminado' | 'assiste';
+  papel: 'escreve' | 'banco' | 'eliminado' | 'assiste' | 'plateia';
   outros: Identidade[];
   falas: MensagemVista[][];
   rascunho: Rascunho | null;
@@ -287,6 +403,10 @@ export interface VistaPartida {
   votaram: number;
   votantes: number;
   pontos: number | null;
+  /** Quanto vale achar a IA nesta mesa. */
+  acerto: number;
+  /** Vidas extras que as IAs ainda têm. Null fora da eliminação. */
+  vidas: number | null;
   revelacao: Revelacao | null;
   fim: Fim | null;
 }
@@ -296,27 +416,31 @@ export interface JogadorNaSala {
   nome: string;
   tipo: 'humano' | 'simulado';
   presente: boolean;
-  /** Chegou com a partida andando e entra na próxima. */
-  espera: boolean;
 }
 
 export interface VistaSala {
   codigo: string;
   eu: IdJogador;
+  /** Vazio durante a partida. */
   anfitriao: IdJogador;
-  /** Vazia para quem está jogando: durante a partida ninguém confere nomes. */
+  /** Quem olha comanda a sala. */
+  comando: boolean;
+  /** Vazia durante a partida: nessa hora ninguém confere nomes. */
   jogadores: JogadorNaSala[];
   config: Config;
   minimo: number;
   maximo: number;
   jogando: boolean;
-  /** Este jogador está na partida que está andando ou que acabou de acabar. */
-  participo: boolean;
-  /** Em que ponto está a partida, para quem espera do lado de fora. */
-  rodada: number | null;
+  /** Ninguém mais entra. */
+  trancada: boolean;
+  /** O servidor vai desligar: não começa outra partida. */
+  fechando: boolean;
   minutos: number;
   ia: InfoIA;
-  registroDisponivel: boolean;
+  /** Se as partidas podem ser gravadas, e por quantos dias ficam. 0 é para sempre. */
+  registro: { dias: number } | null;
+  /** Com que número a última partida foi gravada. É o que se informa para apagar. */
+  gravacao: string | null;
 }
 
 export interface InfoIA {
@@ -328,11 +452,13 @@ export interface InfoIA {
 export type MensagemServidor =
   | { tipo: 'ficha'; codigo: string; ficha: string }
   | { tipo: 'sala'; sala: VistaSala; partida: VistaPartida | null }
+  /** Chega quando uma rodada acaba, e de novo para quem recarrega a página. */
+  | { tipo: 'passadas'; rodadas: RodadaPassada[] }
   | { tipo: 'tokens'; itens: PublicacaoVista[] }
   | { tipo: 'meu-stream'; texto: string; publicado: number; cortada: boolean; encerrada: boolean }
   | { tipo: 'corrigir'; texto: string; publicado: number; pronta: boolean; saldo: number }
   | { tipo: 'erro'; codigo: string; mensagem: string }
-  | { tipo: 'fora'; motivo: 'removido' | 'saiu' | 'fechada' }
+  | { tipo: 'fora'; motivo: 'removido' | 'saiu' | 'fechada' | 'reinicio' }
   | { tipo: 'pong' };
 
 export interface ResultadoRodada {
@@ -342,7 +468,15 @@ export interface ResultadoRodada {
   ias: IdJogador[];
   banco: IdJogador[];
   eliminado: IdJogador | null;
+  /** A IA que seria eliminada e gastou a vida extra. */
+  poupada: IdJogador | null;
   falas: Mensagem[][];
+  /** Como cada um via a mesa. É daqui que sai a memória da rodada. */
+  mapas: ReadonlyMap<IdJogador, MapaObservador>;
+  /** O que cada agente disse a si mesmo que ia fazer. */
+  planos: ReadonlyMap<IdJogador, string>;
+  /** A partida foi encerrada no meio dela: não houve votação nem pontos. */
+  interrompida: boolean;
   votantes: IdJogador[];
   votos: Map<IdJogador, Alvo>;
   recebidos: Map<IdJogador, number>;

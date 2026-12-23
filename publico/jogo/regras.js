@@ -1,7 +1,7 @@
 // @ts-check
 /**
- * Números do jogo num lugar só. A pontuação é a do rascunho original; os tempos
- * foram escolhidos para uma partida padrão ficar perto de dez minutos.
+ * Números do jogo num lugar só. Os tempos foram escolhidos para uma partida
+ * padrão ficar perto de dez minutos.
  */
 
 /** @typedef {import('./tipos.js').Config} Config */
@@ -9,27 +9,56 @@
 export const LIMITE_TEXTO = 200;
 export const LIMITE_NOME = 20;
 
+/** O código da sala é para ditar: consoantes, sem formar palavra e sem 0 nem O. */
+export const CODIGO = Object.freeze({ letras: 'BCDFGHJKLMNPQRSTVWXZ', tamanho: 5 });
+
 const MIN_HUMANOS = 3;
 export const MAX_HUMANOS = 10;
 
 export const PONTOS = Object.freeze({
-  /** Votou numa IA (ou em "nenhuma IA" quando não havia). */
-  acerto: 3,
-  /** Por voto que um humano recebe. */
+  /** Por voto que um humano recebe, até o que vale achar a IA. */
   votoRecebido: 1,
-  tetoVotosRecebidos: 3,
   /** Para a IA, por humano que não votou nela. */
   enganado: 2,
 });
 
+/** Do menor ao maior número de suspeitos, e quanto vale achar a IA entre eles. */
+const ACERTOS = Object.freeze([
+  Object.freeze({ ate: 5, pontos: 3 }),
+  Object.freeze({ ate: 8, pontos: 4 }),
+  Object.freeze({ ate: Infinity, pontos: 5 }),
+]);
+
+/**
+ * Quanto vale votar numa IA (ou em "nenhuma IA" quando não havia). Com mais
+ * suspeitos é mais difícil, e vale mais. É também o teto de quem se passa por
+ * IA: os dois jeitos de jogar valem o mesmo em qualquer mesa.
+ * @param {number} escritores quantos escreveram na rodada
+ */
+export function pontosPorAcerto(escritores) {
+  const faixa = ACERTOS.find((f) => escritores - 1 <= f.ate);
+  return /** @type {{ pontos: number }} */ (faixa).pontos;
+}
+
+/** O menor e o maior valor de um acerto. */
+export const FAIXA_ACERTO = Object.freeze([ACERTOS[0].pontos, ACERTOS.at(-1)?.pontos ?? 0]);
+
 /**
  * `escrita`: tempo antes do stream começar. `token`: intervalo médio entre dois
- * tokens. Quem digita devagar precisa dos dois maiores.
+ * tokens. Quem digita devagar precisa dos dois maiores. "Sem pressa" é para quem
+ * lê com leitor de tela, usa tradutor ou só quer pensar: a conversa anda antes
+ * se todos terminarem.
  */
 export const RITMOS = Object.freeze({
-  rapido: Object.freeze({ escrita: 18_000, token: 280 }),
-  normal: Object.freeze({ escrita: 26_000, token: 360 }),
-  calmo: Object.freeze({ escrita: 40_000, token: 460 }),
+  rapido: Object.freeze({ escrita: 18_000, token: 280, votacao: 35_000, revelacao: 16_000 }),
+  normal: Object.freeze({ escrita: 26_000, token: 360, votacao: 35_000, revelacao: 16_000 }),
+  calmo: Object.freeze({ escrita: 40_000, token: 460, votacao: 45_000, revelacao: 20_000 }),
+  'sem-pressa': Object.freeze({
+    escrita: 120_000,
+    token: 560,
+    votacao: 120_000,
+    revelacao: 60_000,
+  }),
 });
 
 export const TEMPOS = Object.freeze({
@@ -38,12 +67,25 @@ export const TEMPOS = Object.freeze({
   leituraPorMensagem: 900,
   leituraMaxima: 9_000,
   entreFalas: 2_200,
-  votacao: 35_000,
-  revelacao: 16_000,
   passoStream: 40,
   /** Folga entre "todos terminaram" e o começo do stream. */
   adiantar: 500,
+  /**
+   * No modo surpresa ninguém pode saber pela demora se há IA na rodada. Escrita e
+   * votação têm um mínimo, com ou sem IA, e a IA responde dentro dele.
+   */
+  minimoEscrita: 9_000,
+  minimoVotacao: 8_000,
 });
+
+/**
+ * Na eliminação a sala precisa achar IA duas vezes: a mesma, se for uma só, ou as
+ * duas. Sem isto, um palpite certo na primeira rodada acabaria a partida.
+ * @param {Config} config
+ */
+export function vidasExtras(config) {
+  return config.modo === 'eliminacao' && config.ias === 1 ? 1 : 0;
+}
 
 /** @type {Readonly<Config>} */
 export const CONFIG_PADRAO = Object.freeze({
@@ -56,6 +98,7 @@ export const CONFIG_PADRAO = Object.freeze({
   estilo: 'livre',
   sugestoes: true,
   registrar: true,
+  umPorNavegador: true,
 });
 
 export const OPCOES = Object.freeze({
@@ -63,11 +106,12 @@ export const OPCOES = Object.freeze({
   ias: /** @type {const} */ ([1, 2, 'surpresa']),
   rodadas: /** @type {const} */ ([3, 5, 7]),
   falas: /** @type {const} */ ([1, 2, 3]),
-  ritmo: /** @type {const} */ (['rapido', 'normal', 'calmo']),
+  ritmo: /** @type {const} */ (['rapido', 'normal', 'calmo', 'sem-pressa']),
   tema: /** @type {const} */ (['pergunta', 'livre']),
   estilo: /** @type {const} */ (['livre', 'normalizado']),
   sugestoes: /** @type {const} */ ([true, false]),
   registrar: /** @type {const} */ ([true, false]),
+  umPorNavegador: /** @type {const} */ ([true, false]),
 });
 
 /**
@@ -128,15 +172,18 @@ export function tempoEscrita(config, fala, mensagens) {
 }
 
 /**
- * Duração provável da partida em minutos, para o anfitrião decidir antes de começar.
+ * Duração provável da partida em minutos, para o anfitrião decidir antes de
+ * começar. Sem pressa, a maioria termina bem antes do tempo.
  * @param {Config} config
  * @param {number} escritores
  */
 export function duracaoEstimada(config, escritores) {
-  const stream = 26 * RITMOS[config.ritmo].token;
-  let rodada = TEMPOS.abertura + TEMPOS.votacao * 0.8 + TEMPOS.revelacao * 0.8;
+  const { token, votacao, revelacao } = RITMOS[config.ritmo];
+  const usado = config.ritmo === 'sem-pressa' ? 0.5 : 0.8;
+  const escrita = config.ritmo === 'sem-pressa' ? 0.6 : 1;
+  let rodada = TEMPOS.abertura + (votacao + revelacao) * usado;
   for (let fala = 0; fala < config.falas; fala++) {
-    rodada += tempoEscrita(config, fala, escritores) + stream + TEMPOS.entreFalas;
+    rodada += tempoEscrita(config, fala, escritores) * escrita + 26 * token + TEMPOS.entreFalas;
   }
   return Math.max(1, Math.round((rodada * config.rodadas) / 60_000));
 }

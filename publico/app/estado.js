@@ -7,6 +7,7 @@ import { juntar } from '../jogo/mencoes.js';
  *
  * @typedef {import('../jogo/tipos.js').MensagemServidor} MensagemServidor
  * @typedef {import('../jogo/tipos.js').Rascunho} Rascunho
+ * @typedef {import('../jogo/tipos.js').RodadaPassada} RodadaPassada
  * @typedef {import('../jogo/tipos.js').VistaPartida} VistaPartida
  * @typedef {import('../jogo/tipos.js').VistaSala} VistaSala
  */
@@ -15,11 +16,12 @@ import { juntar } from '../jogo/mencoes.js';
  * @typedef {object} Estado
  * @property {VistaSala | null} sala
  * @property {VistaPartida | null} partida
+ * @property {RodadaPassada[]} passadas as rodadas que já acabaram, com os nomes que tinham para esta pessoa
  * @property {Rascunho} rascunho o texto como está na tela, talvez à frente do servidor
  * @property {number} saldo sugestões que restam
  * @property {number} deslocamento relógio daqui menos o do servidor, em ms
  * @property {{ codigo: string, mensagem: string, vez: number } | null} erro
- * @property {'removido' | 'saiu' | 'fechada' | 'expirou' | null} fora por que não está mais na sala
+ * @property {'removido' | 'saiu' | 'fechada' | 'reinicio' | 'expirou' | null} fora por que não está mais na sala
  */
 
 /** @type {Readonly<Rascunho>} */
@@ -36,6 +38,7 @@ const SEM_RASCUNHO = Object.freeze({
 export const ESTADO_INICIAL = Object.freeze({
   sala: null,
   partida: null,
+  passadas: [],
   rascunho: SEM_RASCUNHO,
   saldo: 0,
   deslocamento: 0,
@@ -119,6 +122,9 @@ export function aplicar(estado, msg, agora) {
         },
       };
     }
+
+    case 'passadas':
+      return { ...estado, passadas: msg.rodadas };
 
     case 'erro':
       return {

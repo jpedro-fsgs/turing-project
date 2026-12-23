@@ -14,7 +14,7 @@
  * @typedef {import('./tipos.js').Trecho} Trecho
  */
 
-const VERSAO_REGISTRO = 1;
+const VERSAO_REGISTRO = 2;
 
 /** @param {readonly Pick<Participante, 'id' | 'tipo'>[]} participantes */
 function criarPseudonimos(participantes) {
@@ -30,7 +30,7 @@ function criarPseudonimos(participantes) {
 
 /**
  * @param {object} o
- * @param {string} o.partida identificador sorteado da partida
+ * @param {string} o.partida número sorteado da partida, o mesmo que os jogadores veem no fim
  * @param {string} o.quando data e hora em ISO 8601
  * @param {Config} o.config
  * @param {readonly Pick<Participante, 'id' | 'tipo'>[]} o.participantes
@@ -58,8 +58,9 @@ export function montarRegistro({ partida, quando, config, participantes, histori
         texto: texto(m.trechos),
         tokens: m.tokens,
         cortada: m.cortada,
-        blefe: m.blefe && m.cortada,
+        blefe: m.blefe,
         silencio: m.silencio,
+        removida: m.removida,
         sugestoes: m.sugestoes,
         votos_recebidos: r.recebidos.get(m.autor) ?? 0,
         votos_possiveis: r.votantes.filter((v) => v !== m.autor).length,
@@ -77,9 +78,11 @@ export function montarRegistro({ partida, quando, config, participantes, histori
     rodadas: historico.map((r) => ({
       numero: r.numero,
       tema: r.tema?.id ?? null,
+      interrompida: r.interrompida,
       ias: r.ias.map(nome),
       banco: r.banco.map(nome),
       eliminado: r.eliminado === null ? null : nome(r.eliminado),
+      poupada: r.poupada === null ? null : nome(r.poupada),
       votos: r.votantes.map((v) => {
         const alvo = r.votos.get(v);
         return {

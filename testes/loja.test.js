@@ -6,6 +6,7 @@ import { sorteioComSemente } from '../publico/jogo/sorteio.js';
 import { criarCanalLocal } from '../publico/app/local.js';
 import { Loja } from '../publico/app/loja.js';
 import { criarGuarda, criarMemoria } from '../publico/app/memoria.js';
+import { Limites } from '../servidor/limites.js';
 import { Salas } from '../servidor/salas.js';
 import { tokenizador } from './apoio.js';
 
@@ -15,6 +16,8 @@ const casa = (relogio, semente = 5) => ({
   tokenizador,
   ia: { modelo: null },
   criarIA: (reserva) => reserva,
+  criarElenco: () => null,
+  registro: null,
 });
 
 /** Um WebSocket de mentira, com as duas pontas na mão. */
@@ -34,7 +37,7 @@ function criarRede(salas) {
     rede.conexoes.push(ws);
     queueMicrotask(() => {
       if (!rede.ligada) return acabar(1006);
-      salas.atender(ws);
+      salas.atender(ws, null);
       aoAbrir();
     });
     return {
@@ -55,16 +58,33 @@ function criarRede(salas) {
 
 function montar() {
   const relogio = new RelogioFalso();
-  const salas = new Salas({ ...casa(relogio), maximo: 5, gravar: null, avisar: assert.fail });
-  const pessoa = (guarda = criarGuarda(criarMemoria(() => memoriaDeMentira()))) => {
+  const salas = new Salas({
+    ...casa(relogio),
+    maximo: 5,
+    limites: new Limites({ salasPorEndereco: 0, relogio }),
+    senha: null,
+    avisar: assert.fail,
+  });
+  const pessoa = (guarda = criarGuarda(bloqueada, bloqueada)) => {
     const rede = criarRede(salas);
     return { rede, guarda, loja: new Loja({ abrirCanal: rede.abrirCanal, guarda, relogio }) };
   };
   return { relogio, salas, pessoa };
 }
 
-function memoriaDeMentira() {
+/** Um navegador que não deixa guardar nada. */
+const bloqueada = criarMemoria(() => {
   throw new Error('memória bloqueada');
+});
+
+/** O sessionStorage de uma aba, ou o localStorage de um navegador. */
+function memoriaDeVerdade() {
+  const itens = new Map();
+  return criarMemoria(() => ({
+    getItem: (chave) => itens.get(chave) ?? null,
+    setItem: (chave, valor) => void itens.set(chave, valor),
+    removeItem: (chave) => void itens.delete(chave),
+  }));
 }
 
 /** Ana numa partida com dois simulados, no momento de escrever. */
@@ -108,6 +128,19 @@ test('um pedido recusado vira erro na tela, e dá para tentar de novo na mesma c
   assert.equal(rede.conexoes.length, 1);
 });
 
+test('o erro some quando a pessoa tenta outra coisa', async () => {
+  const { relogio, pessoa } = montar();
+  const { loja } = pessoa();
+  loja.pedir({ tipo: 'criar', nome: 'Ana' });
+  await relogio.avancar(0);
+  loja.enviar({ tipo: 'iniciar' });
+  await relogio.avancar(0);
+  assert.equal(loja.jogo.erro.codigo, 'poucos');
+  loja.enviar({ tipo: 'adicionar-simulado' });
+  await relogio.avancar(0);
+  assert.equal(loja.jogo.erro, null, 'não pode reaparecer no fim da partida');
+});
+
 test('sem servidor, o pedido termina com uma explicação', async () => {
   const { relogio, pessoa } = montar();
   const { loja, rede } = pessoa();
@@ -137,7 +170,7 @@ test('se a sala guardada não existe mais, a tela inicial diz isso', async () =>
   const { relogio, pessoa } = montar();
   const { loja, guarda } = pessoa();
   assert.equal(loja.retomar(), false);
-  guarda.gravar({ codigo: 'ZZZZ', ficha: 'velha' });
+  guarda.gravar({ codigo: 'ZZZZZ', ficha: 'velha' });
   loja.retomar();
   await relogio.avancar(0);
   assert.equal(loja.jogo.fora, 'expirou');
@@ -238,6 +271,42 @@ test('o mesmo lugar em duas abas fica com a mais nova, e dá para pegar de volta
   assert.equal(b.loja.rede, 'outra-aba');
 });
 
+test('a mesma sala em outra aba do navegador cai no mesmo lugar, e não numa segunda pessoa', async () => {
+  const { relogio, pessoa } = montar();
+  const navegador = memoriaDeVerdade();
+  const aba = () => pessoa(criarGuarda(memoriaDeVerdade(), navegador));
+  const primeira = aba();
+  primeira.loja.pedir({ tipo: 'criar', nome: 'Ana' });
+  await relogio.avancar(0);
+  const { codigo, eu } = primeira.loja.jogo.sala;
+  const segunda = aba();
+  segunda.loja.entrar('Ana de novo', codigo);
+  await relogio.avancar(0);
+  assert.equal(segunda.loja.jogo.sala.eu, eu);
+  assert.equal(segunda.loja.jogo.sala.jogadores.length, 1);
+  assert.equal(primeira.loja.rede, 'outra-aba');
+  const deOutraPessoa = pessoa(criarGuarda(memoriaDeVerdade(), memoriaDeVerdade()));
+  deOutraPessoa.loja.entrar('Beto', codigo);
+  await relogio.avancar(0);
+  assert.notEqual(deOutraPessoa.loja.jogo.sala.eu, eu);
+});
+
+test('a memória das rodadas chega à tela e sobrevive a uma página recarregada', async () => {
+  const { relogio, pessoa } = montar();
+  const antes = pessoa();
+  antes.loja.pedir({ tipo: 'treinar', nome: 'Ana' });
+  await relogio.avancar(0);
+  assert.deepEqual(antes.loja.jogo.passadas, []);
+  await relogio.ate(() => antes.loja.jogo.partida?.rodada === 2);
+  const { passadas } = antes.loja.jogo;
+  assert.equal(passadas.length, 1);
+  antes.rede.conexoes[0].derrubar();
+  const depois = pessoa(antes.guarda);
+  depois.loja.retomar();
+  await relogio.avancar(0);
+  assert.deepEqual(depois.loja.jogo.passadas, passadas);
+});
+
 test('sair funciona com e sem conexão', async () => {
   const { relogio, pessoa } = montar();
   const { loja, rede, guarda } = pessoa();
@@ -261,7 +330,7 @@ test('sair funciona com e sem conexão', async () => {
 
 test('o treino inteiro roda dentro da página, até o placar', async () => {
   const relogio = new RelogioFalso();
-  const guarda = criarGuarda(criarMemoria(memoriaDeMentira));
+  const guarda = criarGuarda(bloqueada, bloqueada);
   const loja = new Loja({ abrirCanal: criarCanalLocal(casa(relogio)), guarda, relogio });
   loja.pedir({ tipo: 'treinar', nome: 'IA' });
   await relogio.avancar(0);

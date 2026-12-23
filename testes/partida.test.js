@@ -4,9 +4,9 @@ import { Partida } from '../publico/jogo/partida.js';
 import { CONFIG_PADRAO, TEMPOS, tempoEscrita } from '../publico/jogo/regras.js';
 import { RelogioFalso } from '../publico/jogo/relogio.js';
 import { sorteioComSemente } from '../publico/jogo/sorteio.js';
-import { cerebroFixo, humano, simulado, tokenizador } from './apoio.js';
+import { cerebroFixo, humano, simulado, textoDe, tokenizador } from './apoio.js';
 
-function montar({ config = {}, jogadores, cerebro = cerebroFixo(), semente = 1 } = {}) {
+function montar({ config = {}, jogadores, cerebro = cerebroFixo(), semente = 1, elenco } = {}) {
   const relogio = new RelogioFalso();
   const lotes = [];
   const partida = new Partida({
@@ -16,6 +16,7 @@ function montar({ config = {}, jogadores, cerebro = cerebroFixo(), semente = 1 }
     sorteio: sorteioComSemente(semente),
     tokenizador,
     cerebroDe: () => cerebro,
+    elenco,
     aoMudar: () => {},
     aoPublicar: (lote) => lotes.push(lote),
   });
@@ -34,6 +35,13 @@ function iaPara(partida, id, humanos) {
 async function escreverTodos(m, humanos, sufixo = '') {
   await fase(m, 'escrita');
   for (const id of humanos) assert.ok(m.partida.terminar(id, `mensagem de ${id}${sufixo}`));
+}
+
+/** Vota pelo começo do texto: ninguém sabe o nome de ninguém. */
+function votarEm(m, eleitor, texto, fala = 0) {
+  const alvo = m.partida.vistaDe(eleitor).falas[fala].find((f) => textoDe(f).startsWith(texto));
+  assert.ok(alvo, `${eleitor} não viu "${texto}"`);
+  return m.partida.votar(eleitor, alvo.autor);
 }
 
 test('uma rodada passa por todas as fases, na ordem', async () => {
@@ -280,14 +288,54 @@ test('surpresa: os lugares não mudam, e o banco vota', async () => {
       assert.equal(v.podeVotar, true);
       assert.ok(m.partida.votar(id, 'nenhuma'));
     }
+    await fase(m, 'revelacao');
     const r = m.partida.historico[0];
     assert.equal(r.ias.length, banco);
     quantas.add(banco);
     for (const id of humanos) assert.equal(r.pontos.get(id).acerto, banco === 0 ? 3 : 0);
     assert.equal(m.partida.vistaDe('a').revelacao.ias.length, banco);
     m.partida.parar();
+    assert.equal(m.relogio.pendentes, 0);
   }
   assert.deepEqual([...quantas].sort(), [0, 1, 2]);
+});
+
+test('surpresa: a demora da rodada é a mesma com ou sem IA', async () => {
+  const humanos = ['a', 'b', 'c', 'd', 'e'];
+  const demoras = new Map();
+  for (let semente = 1; semente <= 30; semente++) {
+    // Uma IA lenta: sem o tempo mínimo, a espera por ela contaria que ela está na sala.
+    const relogio = { atual: null };
+    const devagar = async (resposta, ms) => {
+      await new Promise((ok) => relogio.atual.depois(ms, ok));
+      return resposta;
+    };
+    const cerebro = {
+      escrever: () => devagar({ mensagem: 'demorei', incompleta: false, origem: 'teste' }, 7_000),
+      votar: (ctx) => devagar({ voto: ctx.outros[0].identidade }, 6_000),
+    };
+    const m = montar({ semente, cerebro, config: { ias: 'surpresa' }, jogadores: humanos.map((id) => humano(id)) });
+    relogio.atual = m.relogio;
+    m.partida.iniciar();
+    await fase(m, 'escrita');
+    const escrita = m.relogio.agora();
+    for (const id of humanos) m.partida.terminar(id, `mensagem de ${id}`);
+    await fase(m, 'stream');
+    const stream = m.relogio.agora();
+    await fase(m, 'votacao');
+    const votacao = m.relogio.agora();
+    for (const id of humanos) m.partida.votar(id, 'nenhuma');
+    await fase(m, 'revelacao');
+    const { ias } = m.partida.historico[0];
+    const demora = `${stream - escrita} ${m.relogio.agora() - votacao}`;
+    demoras.set(ias.length, new Set([...(demoras.get(ias.length) ?? []), demora]));
+    m.partida.parar();
+  }
+  assert.equal(demoras.size, 3);
+  assert.deepEqual(
+    [...demoras.values()].map((d) => [...d]),
+    Array(3).fill([`${TEMPOS.minimoEscrita} ${TEMPOS.minimoVotacao}`]),
+  );
 });
 
 test('eliminação: sai o mais votado, e a tela não entrega a IA que fica', async () => {
@@ -320,6 +368,60 @@ test('eliminação: sai o mais votado, e a tela não entrega a IA que fica', asy
   assert.equal(m.partida.vistaDe('a').outros.length, 4);
 });
 
+test('eliminação: achada uma vez, a IA continua com nome novo; na segunda, sai', async () => {
+  const humanos = ['a', 'b', 'c', 'd', 'e'];
+  const m = montar({
+    config: { modo: 'eliminacao', rodadas: 5 },
+    cerebro: cerebroFixo({ mensagem: 'sou a IA' }),
+    jogadores: humanos.map((id) => humano(id)),
+  });
+  m.partida.iniciar();
+  assert.equal(m.partida.vistaDe('a').vidas, 1);
+  await escreverTodos(m, humanos);
+  await fase(m, 'votacao');
+  for (const id of humanos) votarEm(m, id, 'sou a IA');
+  assert.equal(m.partida.fase, 'revelacao');
+  const { revelacao, falas, vidas } = m.partida.vistaDe('a');
+  const dela = falas[0].find((f) => textoDe(f) === 'sou a IA').autor;
+  assert.deepEqual(
+    [revelacao.poupada, revelacao.eliminado, revelacao.empate, vidas],
+    [dela, null, false, 0],
+  );
+  // Todos ficam sabendo quais mensagens eram dela. É a memória que serve às duas buscas.
+  assert.deepEqual(m.partida.passadasDe('b')[0].ias.length, 1);
+
+  await m.relogio.ate(() => m.partida.vistaDe('a').rodada === 2);
+  await escreverTodos(m, humanos);
+  await fase(m, 'votacao');
+  assert.equal(m.partida.vistaDe('a').outros.length, 5);
+  for (const id of humanos) votarEm(m, id, 'sou a IA');
+  assert.equal(m.partida.historico[1].eliminado, 'ia-1');
+  await fase(m, 'fim');
+  assert.equal(m.partida.motivo, 'ia-fora');
+  const { fim } = m.partida.vistaDe('a');
+  assert.equal(fim.veredito, 'sala');
+  assert.deepEqual(fim.rodadas.map((r) => [r.poupada, r.eliminado]), [['IA', null], [null, 'IA']]);
+});
+
+test('eliminação com duas IAs: a que é achada sai logo, sem vida extra', async () => {
+  const humanos = ['a', 'b', 'c', 'd', 'e'];
+  const m = montar({
+    config: { modo: 'eliminacao', ias: 2, rodadas: 5 },
+    cerebro: cerebroFixo({ mensagem: 'sou a IA' }),
+    jogadores: humanos.map((id) => humano(id)),
+  });
+  m.partida.iniciar();
+  assert.equal(m.partida.vistaDe('a').vidas, 0);
+  await escreverTodos(m, humanos);
+  await fase(m, 'votacao');
+  const nomeDe = (eleitor, alvo) =>
+    m.partida.vistaDe(eleitor).outros.find((nome) => m.partida.quemE(eleitor, nome, 1) === alvo);
+  for (const id of humanos) m.partida.votar(id, nomeDe(id, 'ia-2'));
+  assert.deepEqual([m.partida.historico[0].eliminado, m.partida.historico[0].poupada], ['ia-2', null]);
+  await m.relogio.ate(() => m.partida.vistaDe('a').rodada === 2);
+  assert.equal(m.partida.vistaDe('a').outros.length, 5);
+});
+
 test('eliminação: o voto de quem já saiu rende ponto, mas não decide', async () => {
   const humanos = ['a', 'b', 'c', 'd', 'e'];
   const m = montar({
@@ -328,30 +430,20 @@ test('eliminação: o voto de quem já saiu rende ponto, mas não decide', async
     jogadores: humanos.map((id) => humano(id)),
   });
   m.partida.iniciar();
-  const votar = (id, texto) =>
-    m.partida.votar(
-      id,
-      m.partida.vistaDe(id).falas[0].find((f) => f.trechos[0]?.texto === texto).autor,
-    );
   await escreverTodos(m, humanos);
   await fase(m, 'votacao');
-  for (const id of ['a', 'b', 'c', 'd']) votar(id, 'mensagem de e');
-  votar('e', 'mensagem de a');
+  for (const id of ['a', 'b', 'c', 'd']) votarEm(m, id, 'mensagem de e');
+  votarEm(m, 'e', 'mensagem de a');
+  assert.equal(m.partida.historico[0].eliminado, 'e');
   await m.relogio.ate(() => m.partida.vistaDe('a').rodada === 2);
   await escreverTodos(m, ['a', 'b', 'c', 'd']);
   await fase(m, 'votacao');
-  votar('a', 'sou a IA');
-  votar('b', 'sou a IA');
-  votar('c', 'sou a IA');
-  votar('d', 'mensagem de a');
-  votar('e', 'sou a IA');
+  for (const id of ['a', 'b', 'c', 'e']) votarEm(m, id, 'sou a IA');
+  votarEm(m, 'd', 'mensagem de a');
   const r = m.partida.historico[1];
   assert.equal(r.recebidos.get('ia-1'), 3);
   assert.equal(r.pontos.get('e').acerto, 3);
-  assert.equal(r.eliminado, 'ia-1');
-  await fase(m, 'fim');
-  assert.equal(m.partida.motivo, 'ia-fora');
-  assert.equal(m.partida.vistaDe('a').fim.veredito, 'sala');
+  assert.equal(r.poupada, 'ia-1');
 });
 
 test('eliminação: a IA vence quando sobra tanto humano quanto IA', async () => {
@@ -455,4 +547,147 @@ test('o fim mostra os nomes de verdade e o replay completo', async () => {
   assert.equal(fim.ias[0].mensagens, 6);
   assert.ok(fim.tokens > fim.palavras);
   assert.equal(m.partida.vistaDe('b').fim.placar.find((l) => l.voce).nome, 'Pessoa b');
+});
+
+test('a plateia vê a partida com nomes próprios, sem escrever, votar nem segurar ninguém', async () => {
+  const m = montar();
+  m.partida.iniciar();
+  await fase(m, 'escrita');
+  m.partida.assistir('d');
+  for (const id of ['a', 'b', 'c']) m.partida.terminar(id, `mensagem de ${id}`);
+  const inicio = m.relogio.agora();
+  await fase(m, 'stream');
+  assert.equal(m.relogio.agora() - inicio, TEMPOS.adiantar);
+  assert.ok(m.partida.traduzirLote('d', [{ autor: 'a', fim: true }])[0].autor);
+  await fase(m, 'votacao');
+  const v = m.partida.vistaDe('d');
+  assert.deepEqual([v.papel, v.podeVotar, v.rascunho, v.pontos], ['plateia', false, null, null]);
+  assert.equal(v.falas[0].length, 4);
+  assert.ok(v.falas[0].every((f) => f.autor !== 'voce'));
+  assert.equal(m.partida.votar('d', v.outros[0]), false);
+  for (const id of ['a', 'b', 'c']) m.partida.votar(id, m.partida.vistaDe(id).outros[0]);
+  assert.equal(m.partida.fase, 'revelacao');
+  assert.equal(m.partida.vistaDe('d').revelacao.ias.length, 1);
+  await fase(m, 'fim');
+  assert.equal(m.partida.vistaDe('d').fim.voce, null);
+  assert.equal(m.partida.vistaDe('d').fim.placar.length, 3);
+});
+
+test('encerrada no meio, a partida mostra até onde foi e não conta a rodada sem votação', async () => {
+  const m = montar({ config: { falas: 2 } });
+  m.partida.iniciar();
+  await escreverTodos(m, ['a', 'b', 'c']);
+  await fase(m, 'votacao');
+  for (const id of ['a', 'b', 'c']) m.partida.votar(id, m.partida.vistaDe(id).outros[0]);
+  await m.relogio.ate(() => m.partida.vistaDe('a').rodada === 2);
+  await m.relogio.ate(() => m.partida.fase === 'escrita' && m.partida.vistaDe('a').fala === 2);
+  m.partida.encerrar();
+  assert.equal(m.partida.fase, 'fim');
+  assert.equal(m.partida.motivo, 'encerrada');
+  const { fim } = m.partida.vistaDe('a');
+  assert.deepEqual(fim.rodadas.map((r) => [r.numero, r.interrompida, r.falas.length]), [[1, false, 2], [2, true, 1]]);
+  assert.equal(fim.voce.rodadas, 1);
+  assert.equal(m.relogio.pendentes, 0);
+  m.partida.encerrar();
+  assert.equal(m.partida.historico.length, 2);
+});
+
+test('encerrada antes da primeira votação, não há veredito', async () => {
+  const m = montar();
+  m.partida.iniciar();
+  await fase(m, 'escrita');
+  m.partida.encerrar();
+  const { fim } = m.partida.vistaDe('a');
+  assert.deepEqual([fim.veredito, fim.rodadas, fim.voce.rodadas], [null, [], 0]);
+});
+
+test('mensagem apagada some para todos, da memória e do que fica guardado', async () => {
+  const m = montar({ config: { falas: 2 } });
+  m.partida.iniciar();
+  await escreverTodos(m, ['a', 'b', 'c'], ' primeira');
+  await m.relogio.ate(() => m.partida.vistaDe('a').fala === 2 && m.partida.fase === 'escrita');
+  const alvo = m.partida.vistaDe('a').falas[0].find((f) => textoDe(f) === 'mensagem de b primeira').autor;
+  assert.equal(m.partida.quemE('a', alvo, 1), 'b');
+  assert.equal(m.partida.quemE('a', 'voce', 1), 'a');
+  assert.equal(m.partida.quemE('a', 'dragao', 1), null);
+  assert.equal(m.partida.apagar('b', 1), true);
+  assert.equal(m.partida.apagar('b', 1), false);
+  // A fala que está sendo escrita ainda não é de ninguém ler.
+  assert.equal(m.partida.apagar('c', 2), false);
+  await escreverTodos(m, ['a', 'b', 'c'], ' segunda');
+  await fase(m, 'revelacao');
+  m.partida.apagar('c');
+  const [r] = m.partida.historico;
+  assert.doesNotMatch(JSON.stringify(r.falas), /mensagem de b primeira|mensagem de c/);
+  assert.match(JSON.stringify(r.falas), /mensagem de b segunda/);
+  assert.equal(m.partida.vistaDe('c').falas[0].at(-1).estado, 'removida');
+  assert.equal(m.partida.passadasDe('a')[0].falas[0].filter((f) => f.estado === 'removida').length, 2);
+});
+
+test('apagar a mensagem que está correndo cala o autor até a próxima', async () => {
+  const m = montar({ config: { falas: 1 } });
+  m.partida.iniciar();
+  await escreverTodos(m, ['a', 'b', 'c'], ' que é comprida o bastante para ainda estar correndo');
+  await fase(m, 'stream');
+  await m.relogio.avancar(3_000);
+  assert.ok(m.partida.apagar('b'));
+  assert.equal(m.partida.escrever('b', 'mais'), false);
+  m.lotes.length = 0;
+  await fase(m, 'votacao');
+  assert.ok(m.lotes.flat().every((p) => p.autor !== 'b'));
+});
+
+test('tirar cala do mesmo jeito uma pessoa e a IA, até o fim da rodada', async () => {
+  for (const alvo of ['b', 'ia-1']) {
+    const m = montar({
+      config: { falas: 2 },
+      cerebro: cerebroFixo({ mensagem: 'mensagem da IA' }),
+      jogadores: ['a', 'b', 'c', 'd'].map((id) => humano(id)),
+    });
+    m.partida.iniciar();
+    await escreverTodos(m, ['a', 'b', 'c', 'd']);
+    await m.relogio.ate(() => m.partida.vistaDe('a').fala === 2 && m.partida.fase === 'escrita');
+    // Já escreveu a segunda, e ninguém leu ainda.
+    if (alvo === 'b') m.partida.terminar('b', 'segunda de b');
+    await m.relogio.avancar(2_000);
+    const texto = alvo === 'b' ? 'mensagem de b' : 'mensagem da IA';
+    const nome = m.partida.vistaDe('a').falas[0].find((f) => textoDe(f) === texto).autor;
+    m.partida.tirar(m.partida.quemE('a', nome, 1));
+    if (alvo === 'b') m.partida.definirPresenca('b', false);
+    const restam = ['a', 'c', 'd'].concat(alvo === 'b' ? [] : ['b']);
+    for (const id of restam) m.partida.terminar(id, `outra de ${id}`);
+    await fase(m, 'votacao');
+    const v = m.partida.vistaDe('a');
+    assert.deepEqual(
+      v.falas.map((fala) => fala.find((f) => f.autor === nome).estado),
+      ['removida', 'removida'],
+      alvo,
+    );
+    assert.ok(v.outros.includes(nome), 'ainda dá para votar nela');
+    assert.equal(v.votantes, 4);
+    for (const id of restam.slice(1)) m.partida.votar(id, m.partida.vistaDe(id).outros[0]);
+    assert.equal(m.partida.vistaDe('a').votaram, restam.length - 1);
+    m.partida.votar('a', nome);
+    assert.equal(m.partida.fase, 'revelacao', 'ninguém espera por quem foi tirado');
+    assert.equal(m.partida.historico[0].votos.has(alvo), false);
+    // Na rodada seguinte a IA volta com outro nome, e a pessoa não.
+    await m.relogio.ate(() => m.partida.vistaDe('a').rodada === 2);
+    assert.equal(m.partida.vistaDe('a').outros.length, alvo === 'b' ? 3 : 4);
+    await fase(m, 'votacao');
+    assert.ok(m.partida.vistaDe('a').falas.flat().every((f) => f.estado !== 'removida'));
+    m.partida.parar();
+  }
+});
+
+test('a conta de votos não para por quem saiu: ela contaria que era gente', async () => {
+  const m = montar({ config: { ias: 'surpresa' }, jogadores: ['a', 'b', 'c', 'd', 'e'].map((id) => humano(id)) });
+  m.partida.iniciar();
+  await fase(m, 'votacao');
+  m.partida.definirPresenca('e', false);
+  for (const id of ['a', 'b', 'c']) m.partida.votar(id, 'nenhuma');
+  assert.equal(m.partida.vistaDe('a').votaram, 3);
+  m.partida.votar('d', 'nenhuma');
+  // O tempo mínimo da surpresa ainda corre, e dá para trocar de voto vendo a conta.
+  assert.equal(m.partida.fase, 'votacao');
+  assert.equal(m.partida.vistaDe('a').votaram, 5);
 });

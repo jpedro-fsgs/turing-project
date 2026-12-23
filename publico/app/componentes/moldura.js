@@ -34,7 +34,7 @@ export function Moldura({ loja, botaoTema, sair, aviso, lateral, children }) {
   const [saindo, setSaindo] = useState(false);
   const botao = useRef(/** @type {HTMLButtonElement | null} */ (null));
   const barra = useRef(/** @type {HTMLElement | null} */ (null));
-  const { sala } = loja.jogo;
+  const { sala, partida } = loja.jogo;
 
   const fechar = () => {
     setAberta(false);
@@ -85,7 +85,7 @@ export function Moldura({ loja, botaoTema, sair, aviso, lateral, children }) {
         <div class="lateral__meio" tabindex="0" role="group" aria-label="Resumo e regras">
           ${lateral}
           <h2 class="av-lateral__grupo">Pontos</h2>
-          <${Pontuacao} />
+          <${Pontuacao} acerto=${partida?.fase === 'fim' ? undefined : partida?.acerto} />
           <h2 class="av-lateral__grupo">Para lembrar</h2>
           <${Lembretes} />
         </div>

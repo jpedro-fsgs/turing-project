@@ -2,7 +2,8 @@
 /**
  * Respostas prontas para a segunda fala em diante. "{alvo}" vira uma menção,
  * e quem é o alvo só se sabe na hora: por isso nenhuma frase concorda em gênero
- * com o nome nem põe artigo antes dele.
+ * com o nome nem põe artigo antes dele. "{trecho}" vira um pedaço do que o alvo
+ * acabou de escrever.
  */
 export const REPLICAS = Object.freeze({
   /** Desconfiar de alguém. */
@@ -19,6 +20,44 @@ export const REPLICAS = Object.freeze({
     'pontuação perfeita, {alvo}. suspeito',
     '{alvo} me explica o que é ter preguiça então',
     'eu sinto cheiro de servidor quente vindo de {alvo}',
+    'todo mundo olhando pra lá e {alvo} passando batido',
+    '{alvo} escreveu bonito demais pra quem tá no celular',
+    'não é possível que só eu desconfie de {alvo}',
+    '{alvo} tá se esforçando muito pra parecer normal',
+    'aquela mensagem de {alvo} tinha até introdução',
+    'se fosse pra apostar dinheiro eu ia de {alvo}',
+    '{alvo} você respira?',
+    'gente boa demais, {alvo}. ninguém é assim',
+  ],
+  /** Implicar com um pedaço do que a pessoa escreveu. */
+  citar: [
+    '"{trecho}", {alvo}? sério mesmo?',
+    '{alvo} "{trecho}" é coisa de quem decorou',
+    'fiquei pensando nesse "{trecho}" aí, {alvo}',
+    'quem é que fala "{trecho}" hoje em dia, {alvo}',
+    '"{trecho}" kkkkk {alvo} melhor parte',
+    'vou roubar esse "{trecho}" pra mim, {alvo}',
+    '{alvo} explica melhor essa parte do "{trecho}"',
+    '"{trecho}"... {alvo} eu vivi isso',
+    'tava indo bem até o "{trecho}", {alvo}',
+    'Achei notável o uso de "{trecho}", {alvo}.',
+    '{alvo} li "{trecho}" três vezes e não entendi',
+    'e esse "{trecho}" do nada, {alvo}?',
+    '{alvo} ninguém nunca disse "{trecho}" em voz alta',
+    'eu ia votar em outra pessoa mas "{trecho}" me pegou, {alvo}',
+  ],
+  /** Só da segunda rodada em diante, quando já se viu uma IA de verdade. */
+  lembrar: [
+    '{alvo} tá escrevendo igualzinho à IA da rodada passada',
+    'a IA de antes também veio com esse papo, {alvo}',
+    'errei feio na outra rodada, {alvo}, agora não erro',
+    'copiou o estilo da IA de antes né {alvo}',
+    'já vi esse jeito de escrever hoje, {alvo}',
+    'na outra eu também jurei que não era e era, {alvo}',
+    'se a IA for esperta mudou de estilo. tipo {alvo}',
+    '{alvo} aprendeu direitinho com a IA da última',
+    'depois da rodada passada eu desconfio até de {alvo}',
+    'da última vez foi quem eu menos esperava, {alvo}',
   ],
   /** Responder a quem falou de mim. */
   defender: [
@@ -32,6 +71,14 @@ export const REPLICAS = Object.freeze({
     'aceito seu voto {alvo}, vale ponto',
     'Compreendo a sua desconfiança, {alvo}. Contudo, sou perfeitamente humano.',
     'Agradeço o retorno, {alvo}. Buscarei soar mais natural na próxima mensagem.',
+    '{alvo} eu? logo eu que nem sei usar planilha',
+    'pode votar {alvo}, eu quero mesmo',
+    '{alvo} tô no ônibus, robô anda de ônibus?',
+    'tá me acusando pra esconder o quê, {alvo}',
+    'olha {alvo}, tenho até dor nas costas, quer prova maior',
+    '{alvo} se for pra me acusar capricha mais',
+    'Entendo o seu ponto, {alvo}, mas os fatos indicam que respiro.',
+    'essa doeu {alvo}, e robô não sente dor',
   ],
   /** Testar alguém. */
   perguntar: [
@@ -45,6 +92,14 @@ export const REPLICAS = Object.freeze({
     '{alvo} repete sua resposta com outras palavras, quero ver uma coisa',
     'Poderia elaborar melhor o seu raciocínio, {alvo}? Fiquei intrigado.',
     '{alvo} conta uma lembrança ruim, coisa boba',
+    '{alvo} qual foi seu almoço? sem inventar',
+    '{alvo} escreve uma palavra errada de propósito',
+    'que dia é hoje, {alvo}? sem olhar',
+    '{alvo} você tem irmão? qual o defeito dele',
+    'rápido {alvo}, cor do tapete da sua casa',
+    '{alvo} quantas abas você tem abertas agora',
+    '{alvo} me conta uma coisa que te deu vergonha essa semana',
+    'Qual seria a sua principal motivação, {alvo}?',
   ],
   /** Concordar, brincar, comentar. */
   comentar: [
@@ -58,6 +113,14 @@ export const REPLICAS = Object.freeze({
     'gente, {alvo} tá muito quieto pra ser inocente',
     'depois dessa de {alvo} eu desisto',
     '{alvo} isso é a coisa mais humana que alguém disse aqui',
+    'finalmente alguém falou, {alvo}',
+    'minha mãe diria a mesma coisa, {alvo}',
+    '{alvo} guarda essa pro seu livro',
+    'ri alto aqui no trabalho por causa de {alvo}',
+    'eu e {alvo} contra o mundo',
+    '{alvo} você ganhou meu respeito e perdeu meu voto',
+    'isso me lembrou uma tia minha, {alvo}',
+    'quase a mesma resposta que eu ia dar, {alvo}',
   ],
   /** O exagero de quem quer ganhar voto. */
   roboticas: [
@@ -71,6 +134,14 @@ export const REPLICAS = Object.freeze({
     'Certamente, {alvo}! Posso ajudar com mais alguma coisa?',
     'Lamento a confusão, {alvo}. Reformulo: a questão é multifacetada.',
     'Interessante, {alvo}. Sob outra ótica, porém, o assunto revela desafios.',
+    'É compreensível que {alvo} pense assim. Cada vivência é única.',
+    'A resposta de {alvo} foi clara, objetiva e bem estruturada.',
+    'Obrigado por compartilhar, {alvo}. Isso fortalece a nossa conversa.',
+    '{alvo} levanta uma questão pertinente, que merece reflexão.',
+    'Com base no que {alvo} disse, recomendo cautela ao votar.',
+    'Permita-me discordar, {alvo}, sempre com respeito e cordialidade.',
+    'Essa é uma excelente observação, {alvo}. Gostaria de explorá-la?',
+    'Concordo parcialmente, {alvo}. Existem argumentos sólidos dos dois lados.',
   ],
   /** Não citar ninguém. */
   soltas: [
@@ -82,5 +153,13 @@ export const REPLICAS = Object.freeze({
     'tô mais perdido que robô em festa junina',
     'Após análise criteriosa, concluo que ninguém aqui é confiável.',
     'Reitero que sou humano, com emoções, contas a pagar e dois joelhos.',
+    'li tudo e desconfio até de mim',
+    'pera, tocou a campainha. voltei. o que eu perdi',
+    'essa rodada tá fácil. mentira, não faço ideia',
+    'quem tá quieto demais também conta hein',
+    'alguém aqui digita rápido demais e não sou eu',
+    'eu só queria um voto, um só',
+    'Diante das evidências, manterei uma postura neutra.',
+    'Todas as respostas foram relevantes. Parabéns aos envolvidos.',
   ],
 });

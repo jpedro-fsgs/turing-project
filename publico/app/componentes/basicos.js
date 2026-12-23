@@ -13,6 +13,7 @@ const ICONES = Object.freeze({
   erro: [16, 'M1.5 8a6.5 6.5 0 1 0 13 0a6.5 6.5 0 1 0-13 0M8 4.5v4M8 11v.5'],
   copiar: [16, 'M5.5 5.5v-3h8v8h-3M2.5 5.5h8v8h-8z'],
   mais: [16, 'M8 3v10M3 8h10'],
+  opcoes: [16, 'M2.75 8h1.5M7.25 8h1.5M11.75 8h1.5'],
   fechar: [16, 'M4 4l8 8M12 4l-8 8'],
   certo: [16, 'M3 8.5l3.5 3.5L13 4.5'],
   sair: [16, 'M6.5 2.5h-4v11h4M6 8h7.5M10.5 5l3 3-3 3'],
@@ -121,8 +122,27 @@ export function Cronometro(props) {
 }
 
 /**
- * Uma pergunta que interrompe. O `<dialog>` do navegador já prende o foco,
- * fecha com Esc e devolve o foco a quem abriu.
+ * Uma janela por cima da tela. O `<dialog>` do navegador já prende o foco, fecha
+ * com Esc e devolve o foco a quem abriu.
+ *
+ * @param {object} props
+ * @param {string} props.titulo
+ * @param {(fechar: () => void) => Filho} props.rodape os botões
+ * @param {() => void} props.aoFechar
+ * @param {Filho} [props.children]
+ */
+export function Janela({ titulo, rodape, aoFechar, children }) {
+  const caixa = useRef(/** @type {HTMLDialogElement | null} */ (null));
+  useEffect(() => caixa.current?.showModal(), []);
+  return html`<dialog ref=${caixa} class="av-modal" aria-labelledby="titulo-janela" onClose=${aoFechar}>
+    <div class="av-modal__cabeca"><h2 id="titulo-janela">${titulo}</h2></div>
+    <div class="av-modal__corpo">${children}</div>
+    <div class="av-modal__rodape">${rodape(() => caixa.current?.close())}</div>
+  </dialog>`;
+}
+
+/**
+ * Uma pergunta que interrompe, antes de algo que não tem volta.
  *
  * @param {object} props
  * @param {string} props.titulo
@@ -133,18 +153,41 @@ export function Cronometro(props) {
  * @param {Filho} [props.children]
  */
 export function Pergunta({ titulo, confirmar, desistir, aoConfirmar, aoFechar, children }) {
-  const caixa = useRef(/** @type {HTMLDialogElement | null} */ (null));
-  useEffect(() => caixa.current?.showModal(), []);
-  return html`<dialog ref=${caixa} class="av-modal" aria-labelledby="pergunta" onClose=${aoFechar}>
-    <div class="av-modal__cabeca"><h2 id="pergunta">${titulo}</h2></div>
-    <div class="av-modal__corpo">${children}</div>
-    <div class="av-modal__rodape">
-      <button type="button" class="av-btn av-btn--fantasma" onClick=${() => caixa.current?.close()}>
+  return html`<${Janela}
+    titulo=${titulo}
+    aoFechar=${aoFechar}
+    rodape=${(/** @type {() => void} */ fechar) => html`<button
+        type="button"
+        class="av-btn av-btn--fantasma"
+        onClick=${fechar}
+      >
         ${desistir}
       </button>
-      <button type="button" class="av-btn av-btn--perigo" onClick=${aoConfirmar}>${confirmar}</button>
-    </div>
-  </dialog>`;
+      <button type="button" class="av-btn av-btn--perigo" onClick=${aoConfirmar}>${confirmar}</button>`}
+  >
+    ${children}
+  <//>`;
+}
+
+/**
+ * Liga e desliga.
+ * @param {object} props
+ * @param {boolean} props.ligada
+ * @param {(ligada: boolean) => void} props.aoMudar
+ * @param {string} [props.ajuda]
+ * @param {Filho} [props.children] o rótulo
+ */
+export function Chave({ ligada, aoMudar, ajuda, children }) {
+  return html`<label class="av-escolha chave">
+    <input
+      type="checkbox"
+      class="av-switch"
+      role="switch"
+      checked=${ligada}
+      onChange=${(/** @type {any} */ e) => aoMudar(e.target.checked)}
+    />
+    <span>${children}${ajuda && html`<span class="av-campo__ajuda">${ajuda}</span>`}</span>
+  </label>`;
 }
 
 /** O aviso que passa: um por vez, com o tempo na linha de baixo. @param {{ texto: string }} props */
@@ -155,12 +198,6 @@ export function Toast({ texto }) {
     <span class="av-toast__tempo" />
   </div>`;
 }
-
-/** "1 voto", "3 votos". @param {number} n @param {string} um @param {string} varios */
-export const contar = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
-
-/** 01, 02, 03. @param {number} n */
-export const indice = (n) => String(n).padStart(2, '0');
 
 /**
  * Leva o foco ao título de uma tela que acabou de abrir. O botão que trouxe até

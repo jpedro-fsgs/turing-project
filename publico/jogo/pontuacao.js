@@ -1,5 +1,5 @@
 // @ts-check
-import { PONTOS } from './regras.js';
+import { PONTOS, pontosPorAcerto } from './regras.js';
 
 /** @typedef {import('./tipos.js').IdJogador} IdJogador */
 /** @typedef {import('./tipos.js').Alvo} Alvo */
@@ -18,6 +18,7 @@ const semPontos = () => ({ acerto: 0, votosRecebidos: 0, enganados: 0, total: 0 
 export function pontuarRodada({ escritores, votantes, ias, votos }) {
   const recebidos = contarVotos(escritores, votos);
   const humanos = votantes.filter((id) => !ias.has(id));
+  const acerto = pontosPorAcerto(escritores.length);
 
   /** @type {Map<IdJogador, PontosRodada>} */
   const pontos = new Map();
@@ -30,11 +31,8 @@ export function pontuarRodada({ escritores, votantes, ias, votos }) {
     } else {
       const voto = votos.get(id);
       const acertou = voto === 'nenhuma' ? ias.size === 0 : voto !== undefined && ias.has(voto);
-      p.acerto = acertou ? PONTOS.acerto : 0;
-      p.votosRecebidos = Math.min(
-        (recebidos.get(id) ?? 0) * PONTOS.votoRecebido,
-        PONTOS.tetoVotosRecebidos,
-      );
+      p.acerto = acertou ? acerto : 0;
+      p.votosRecebidos = Math.min((recebidos.get(id) ?? 0) * PONTOS.votoRecebido, acerto);
     }
     p.total = p.acerto + p.votosRecebidos + p.enganados;
     pontos.set(id, p);

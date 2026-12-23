@@ -25,8 +25,9 @@ export class Digitador {
    * @param {object} o
    * @param {string} o.texto
    * @param {boolean} o.incompleta para no meio de uma palavra e não termina
+   * @param {boolean} [o.calado] não escreve nada, como quem se distraiu
    * @param {number} o.espera quanto demora para a primeira letra, em ms
-   * @param {number} o.prazo quanto falta para o stream começar, em ms
+   * @param {number} o.prazo quanto falta para ser alcançado, em ms
    * @param {Relogio} o.relogio
    * @param {Sorteio} o.sorteio
    * @param {(texto: string) => void} o.aoEscrever
@@ -39,10 +40,14 @@ export class Digitador {
     // Com o tempo curto, corre um pouco mais. Se nem assim couber, é alcançada, e tudo bem.
     const util = Math.max(1, (o.prazo - o.espera) / 1000);
     this.#velocidade = Math.min(VELOCIDADE.limite, Math.max(natural, this.#parada / util));
+    if (o.calado) return;
     this.#cancelar = o.relogio.depois(Math.max(0, o.espera), () => this.#digitar());
   }
 
-  /** Escreve o que falta de uma vez, sem blefe. Só quando todos já terminaram. */
+  /**
+   * Escreve o que falta de uma vez, sem blefe. Só quando todos já terminaram:
+   * nessa hora, silêncio ou corte só poderia ser de um agente.
+   */
   concluir() {
     if (this.#acabou) return;
     this.parar();
