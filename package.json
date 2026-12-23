@@ -12,17 +12,20 @@
     "dev": "node --watch --env-file-if-exists=.env servidor/index.js --dev",
     "dados": "node --env-file-if-exists=.env servidor/dados.js",
     "test": "node --test \"testes/**/*.test.js\"",
+    "navegador": "playwright test",
     "checar": "tsc -p jsconfig.json",
-    "demo": "node demo/montar.js"
+    "demo": "node demo/montar.js",
+    "previa": "node ferramentas/previa.js"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "1.18.0",
+    "@anthropic-ai/sdk": "1.25.0",
     "js-tiktoken": "1.0.21",
     "ws": "8.23.4"
   },
   "devDependencies": {
     "@types/node": "22.20.6",
     "@types/ws": "8.18.2",
+    "playwright": "1.63.0",
     "typescript": "7.1.2"
   }
 }

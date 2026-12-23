@@ -8,7 +8,7 @@ import { sorteioComSemente } from '../publico/jogo/sorteio.js';
 import { cerebroFixo, humano, simulado, textoDe, tokenizador } from './apoio.js';
 
 /** Três pessoas, dois simulados e uma IA que guarda tudo o que lhe contam. */
-function montar({ config = {}, elenco } = {}) {
+function montar({ config = {}, elenco, semente = 4 } = {}) {
   const relogio = new RelogioFalso();
   const daIa = cerebroFixo({ mensagem: 'fala da IA', plano: 'alguém com preguiça' });
   const dosSimulados = cerebroFixo({ mensagem: 'fala de simulado' });
@@ -16,7 +16,7 @@ function montar({ config = {}, elenco } = {}) {
     jogadores: [...['ana', 'beto', 'caio'].map((id) => humano(id)), simulado('bot-1'), simulado('bot-2')],
     config: { ...CONFIG_PADRAO, rodadas: 3, falas: 1, ...config },
     relogio,
-    sorteio: sorteioComSemente(4),
+    sorteio: sorteioComSemente(semente),
     tokenizador,
     cerebroDe: (p) => (p.tipo === 'ia' ? daIa : dosSimulados),
     elenco,
@@ -55,12 +55,23 @@ test('cada pessoa guarda as rodadas com os nomes que viu, e sabe quais mensagens
     assert.notEqual(r.voto, null);
     assert.equal(r.recebidos.length, 6);
   }
-  // Os nomes não atravessam as rodadas: a memória não pode entregar quem é quem.
   assert.doesNotMatch(JSON.stringify(deAna), /Pessoa|"beto"|"ia-1"|bot-/);
-  const nomeDeBeto = (quem, r) =>
-    m.partida.passadasDe(quem)[r].falas[0].find((f) => textoDe(f).startsWith('beto')).autor;
-  assert.equal(new Set([nomeDeBeto('ana', 0), nomeDeBeto('ana', 1), nomeDeBeto('caio', 0)]).size, 3);
-  assert.equal(nomeDeBeto('beto', 0), 'voce');
+});
+
+test('os nomes não atravessam as rodadas: a memória não entrega quem é quem', async () => {
+  let repetidos = 0;
+  for (let semente = 1; semente <= 10; semente++) {
+    const m = montar({ semente });
+    m.partida.iniciar();
+    await m.ate(3);
+    const nomeDeBeto = (quem, r) =>
+      m.partida.passadasDe(quem)[r].falas[0].find((f) => textoDe(f).startsWith('beto')).autor;
+    const vistos = [nomeDeBeto('ana', 0), nomeDeBeto('ana', 1), nomeDeBeto('caio', 0)];
+    if (new Set(vistos).size < 3) repetidos += 1;
+    assert.equal(nomeDeBeto('beto', 0), 'voce');
+  }
+  // Num sorteio, uma coincidência ou outra é normal. Com nomes fixos, seriam dez.
+  assert.ok(repetidos <= 5, `${repetidos} de 10`);
 });
 
 test('na eliminação a memória só conta quem era IA depois que a sala a acha', async () => {

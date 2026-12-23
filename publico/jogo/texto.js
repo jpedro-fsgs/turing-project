@@ -22,6 +22,9 @@ function cortar(texto, limite) {
 const INVISIVEIS =
   /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b\u200c\u200e\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb\u{e0000}-\u{e007f}]/gu;
 
+/** Metade de um emoji cortado. O toWellFormed() faria isto, mas falta em navegador de antes de 2023. */
+const METADES = /\p{Surrogate}/gu;
+
 /**
  * Deixa o rascunho no formato que cliente e servidor comparam. Precisa dar o
  * mesmo resultado dos dois lados, porque o stream conta posições no texto. O
@@ -32,7 +35,7 @@ export function limparRascunho(bruto) {
   if (typeof bruto !== 'string') return '';
   const texto = bruto
     .slice(0, LIMITE_TEXTO * 4)
-    .toWellFormed()
+    .replace(METADES, '\ufffd')
     .normalize('NFC')
     .replace(/[\t\n\r]/g, ' ')
     .replace(INVISIVEIS, '')
@@ -46,7 +49,7 @@ export function limparNome(bruto) {
   if (typeof bruto !== 'string') return '';
   const texto = bruto
     .slice(0, LIMITE_NOME * 4)
-    .toWellFormed()
+    .replace(METADES, '\ufffd')
     .normalize('NFC')
     .replace(INVISIVEIS, '')
     .replace(/\s+/g, ' ')

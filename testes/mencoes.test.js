@@ -36,6 +36,10 @@ test('toda sugestão oferecida pode ser aplicada, e só acrescenta texto', () =>
 test('o rascunho limpo não tem espaço repetido nem caractere escondido', () => {
   assert.equal(limparRascunho('  oi   gente\n\ntudo \u200bbem '), 'oi gente tudo bem ');
   assert.equal(limparRascunho('a \u200b b'), 'a b');
+  // O que o toWellFormed() faz, que falta em navegador de antes de 2023.
+  for (const texto of ['oi 🦊 tudo', 'meio \ud83e emoji', '\udd8a solta', '🦊\ud83e\ud83e🦊', '\udd8a\ud83e']) {
+    assert.equal(limparRascunho(texto), texto.toWellFormed());
+  }
   const limpo = limparRascunho('já   limpo ');
   assert.equal(limparRascunho(limpo), limpo);
 });

@@ -48,6 +48,18 @@ body {
   white-space: nowrap;
 }
 
+/* Rede muito lenta, ou navegador antigo demais para o jogo. */
+.demora {
+  padding: 24px;
+  color: var(--texto-2);
+  animation: demorou 0s 8s backwards;
+}
+@keyframes demorou {
+  from {
+    visibility: hidden;
+  }
+}
+
 /* ─── Texto ─────────────────────────────────────────────────────────────── */
 
 .titulo-pagina {

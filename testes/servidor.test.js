@@ -63,6 +63,54 @@ test('texto vai comprimido para quem aceita, e igual ao original', async () => {
   assert.equal(menor.cabecalhos.etag, inteiro.cabecalhos.etag);
 });
 
+test('o convite chega com prévia: nome da sala, endereço completo e imagem', async () => {
+  const marcas = async (caminho) => {
+    const pagina = await (await fetch(`http://${base}${caminho}`)).text();
+    assert.doesNotMatch(pagina, /\{\{|\}\}/, 'sobrou marca por preencher');
+    const achadas = pagina.matchAll(/property="og:([\w:]+)"\s+content="([^"]*)"/g);
+    return Object.fromEntries([...achadas].map(([, nome, valor]) => [nome, valor]));
+  };
+  const inicio = await marcas('/');
+  assert.equal(inicio.title, 'Turing reverso');
+  assert.equal(inicio.url, `http://${base}/`);
+  const convite = await marcas('/?sala=bcdfg&outra=1');
+  assert.equal(convite.title, 'Entre na sala BCDFG do Turing reverso');
+  assert.equal(convite.url, `http://${base}/?sala=BCDFG`);
+  assert.equal((await marcas('/?sala=%22%3E%3Cb%3E')).url, `http://${base}/`);
+
+  const imagem = await fetch(convite.image);
+  assert.equal(imagem.headers.get('content-type'), 'image/png');
+  const png = Buffer.from(await imagem.arrayBuffer());
+  assert.ok(png.length < 300_000, 'os apps de mensagem ignoram imagem pesada');
+  // Num PNG, a largura e a altura ficam sempre no mesmo lugar.
+  const medidas = [png.readUInt32BE(16), png.readUInt32BE(20)].map(String);
+  assert.deepEqual(medidas, [convite['image:width'], convite['image:height']]);
+});
+
+test('a página se basta: fontes e estilos vêm do próprio servidor', async () => {
+  const pagina = await (await fetch(`http://${base}/`)).text();
+  const pedidos = [...pagina.matchAll(/<(?:link|script)\b[^>]*?(?:href|src)="([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(pedidos.length > 5);
+  for (const pedido of pedidos) assert.doesNotMatch(pedido, /^(\w+:|\/\/)/, pedido);
+
+  const fontes = new Set();
+  for (const folha of pedidos.filter((p) => p.endsWith('.css'))) {
+    const estilo = await (await fetch(`http://${base}/${folha}`)).text();
+    for (const [, , url] of estilo.matchAll(/url\((['"]?)([^)]+?)\1\)/g)) {
+      if (url.startsWith('data:')) continue;
+      assert.match(url, /^\.\.\/fontes\/[\w-]+\.woff2$/);
+      fontes.add(new URL(url, `http://${base}/${folha}`).href);
+    }
+  }
+  assert.equal(fontes.size, 5);
+  for (const fonte of fontes) {
+    const { status, headers } = await fetch(fonte);
+    assert.equal(status, 200, fonte);
+    assert.equal(headers.get('content-type'), 'font/woff2');
+    assert.match(headers.get('cache-control'), /max-age=\d{6}/, 'a fonte não é pedida a cada visita');
+  }
+});
+
 test('nada fora da pasta pública é servido', async () => {
   const fora = [
     '/package.json',

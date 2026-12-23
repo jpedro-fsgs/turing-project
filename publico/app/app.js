@@ -22,6 +22,7 @@ import { TelaSala } from './telas/sala.js';
 
 /** @param {Element} raiz @param {Casa} casa */
 export function montar(raiz, casa) {
+  raiz.replaceChildren();
   render(html`<${App} ...${casa} />`, raiz);
 }
 

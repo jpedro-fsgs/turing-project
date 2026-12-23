@@ -3,7 +3,9 @@
 .env.*
 dados
 demo
+ferramentas
 node_modules
+test-results
 testes
 docs
 *.md

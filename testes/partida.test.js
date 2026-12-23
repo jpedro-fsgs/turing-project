@@ -119,14 +119,21 @@ test('se todos os humanos terminaram, o blefe da IA é desfeito', async () => {
 
 test('com alguém ainda escrevendo, o blefe sai cortado no meio de uma palavra', async () => {
   const mensagem = 'esta frase comprida fica pela metade porque a inteligência resolveu blefar';
-  const m = montar({ cerebro: cerebroFixo({ mensagem, incompleta: true }) });
-  m.partida.iniciar();
-  await fase(m, 'votacao');
-  const [dela] = m.partida.vistaDe('a').falas[0].filter((f) => f.trechos.length > 0);
-  const texto = dela.trechos[0].texto;
-  assert.ok(mensagem.startsWith(texto) && texto.length < mensagem.length, texto);
-  assert.match(mensagem[texto.length], /\p{L}/u);
-  assert.match(texto.at(-1), /\p{L}/u);
+  let faladas = 0;
+  for (let semente = 1; semente <= 20; semente++) {
+    const m = montar({ semente, cerebro: cerebroFixo({ mensagem, incompleta: true }) });
+    m.partida.iniciar();
+    await fase(m, 'votacao');
+    const [dela] = m.partida.vistaDe('a').falas[0].filter((f) => f.trechos.length > 0);
+    // De vez em quando ela se cala, como qualquer pessoa.
+    if (!dela) continue;
+    faladas += 1;
+    const texto = dela.trechos[0].texto;
+    assert.ok(mensagem.startsWith(texto) && texto.length < mensagem.length, texto);
+    assert.match(mensagem[texto.length], /\p{L}/u);
+    assert.match(texto.at(-1), /\p{L}/u);
+  }
+  assert.ok(faladas >= 14, `falou em ${faladas} de 20`);
 });
 
 test('cada observador vê identidades próprias, e elas mudam a cada rodada', async () => {
@@ -448,9 +455,17 @@ test('eliminação: o voto de quem já saiu rende ponto, mas não decide', async
 
 test('eliminação: a IA vence quando sobra tanto humano quanto IA', async () => {
   const humanos = ['a', 'b', 'c'];
-  const m = montar({ config: { modo: 'eliminacao', rodadas: 7 } });
+  let alvo = '';
+  // A IA vota junto com os outros: sem isso, um empate deixaria todo mundo na mesa.
+  const cerebro = {
+    ...cerebroFixo(),
+    votar: async (ctx) => ({
+      voto: ctx.falas[0].find((f) => f.texto === `mensagem de ${alvo}`).quem,
+    }),
+  };
+  const m = montar({ cerebro, config: { modo: 'eliminacao', rodadas: 7 } });
   m.partida.iniciar();
-  for (const alvo of ['c', 'b']) {
+  for (alvo of ['c', 'b']) {
     const vivos = humanos.filter((h) => m.partida.vistaDe(h).papel === 'escreve');
     await escreverTodos(m, vivos);
     await fase(m, 'votacao');
@@ -459,9 +474,8 @@ test('eliminação: a IA vence quando sobra tanto humano quanto IA', async () =>
       const em = v.falas[0].find((f) => f.trechos[0]?.texto === `mensagem de ${alvo}`);
       m.partida.votar(id, em.autor === 'voce' ? v.outros[0] : em.autor);
     }
-    // Empate é possível por causa do voto da IA; nesse caso ninguém sai.
-    if (m.partida.historico.at(-1).eliminado === null) return;
     await m.relogio.ate(() => ['abertura', 'fim'].includes(m.partida.fase));
+    assert.equal(m.partida.historico.at(-1).eliminado, alvo);
   }
   assert.equal(m.partida.motivo, 'ia-venceu');
 });
