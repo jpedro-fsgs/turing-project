@@ -66,7 +66,7 @@ export function TelaFim({ loja, voltarASala }) {
 /** O servidor vai desligar para se atualizar. */
 export function Reinicio() {
   return html`<${Alerta} tipo="aviso" titulo="O servidor vai reiniciar">
-    Esta sala não começa outra partida. Crie uma nova daqui a um minuto.
+    Esta sala não começa outra partida. Crie uma nova daqui a alguns minutos.
   <//>`;
 }
 

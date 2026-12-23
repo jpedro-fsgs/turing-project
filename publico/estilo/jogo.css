@@ -320,6 +320,10 @@ dialog.av-modal::backdrop {
 .lateral:focus-visible {
   box-shadow: none;
 }
+/* No Firefox a regra de tela estreita chega depois do primeiro quadro, e a gaveta deslizava sobre a sala. */
+.lateral:not([data-mexida]) {
+  transition: none;
+}
 /* Áreas que rolam entram no Tab, para as setas funcionarem sem mouse. */
 .palco > .av-app__principal:focus-visible,
 .lateral__meio:focus-visible {
@@ -564,6 +568,11 @@ dialog.av-modal::backdrop {
   color: var(--texto-2);
   font: 500 13px/18px var(--font-sans);
   cursor: pointer;
+}
+.passadas > summary > h2 {
+  display: inline;
+  font: inherit;
+  letter-spacing: inherit;
 }
 .passadas > summary::marker {
   color: var(--texto-3);

@@ -17,7 +17,12 @@ import { criarMemoria } from './memoria.js';
  * @typedef {{ signal?: AbortSignal, cache?: boolean, modelTier?: 'quick' | 'default' }} Opcoes
  * @typedef {((texto: string, opcoes?: Opcoes) => Promise<{ text: string }>) &
  *   { json(texto: string, opcoes?: Opcoes): Promise<unknown> }} Sample
- * @typedef {{ use(nome: 'sample'): Promise<Sample | null> }} ClaudeNaPagina
+ * @typedef {{ nome?: string }} Guardado
+ * @typedef {object} Troca o que a página leva de uma versão para a outra
+ * @property {(tirar: () => Guardado) => void} snapshot
+ * @property {(comecar: (guardado: Guardado | null) => void) => void} [ready]
+ * @property {Guardado} [data]
+ * @typedef {{ use(nome: 'sample'): Promise<Sample | null>, hot?: Troca }} ClaudeNaPagina
  */
 
 /** Depois destes erros, insistir só gastaria o tempo da rodada. */
@@ -147,11 +152,25 @@ buscarVocabulario().catch(() => {});
 // O iOS só aplica :active com um ouvinte de toque na página.
 document.addEventListener('touchstart', () => {}, { passive: true });
 
-montar(/** @type {Element} */ (document.querySelector('#app')), {
-  loja: new Loja({ abrirCanal, guarda: { ler: () => null, gravar() {}, cadeira: () => undefined } }),
-  memoria: criarMemoria(() => localStorage),
-  convite: '',
-  soTreino: claude
-    ? 'A IA é o Claude, pelo seu plano, se você permitir. Senão, ela usa frases prontas.'
-    : 'Aqui a IA usa frases prontas, sem modelo de linguagem.',
-});
+/** @param {Guardado | null | undefined} guardado */
+function comecar(guardado) {
+  const memoria = criarMemoria(() => localStorage);
+  if (guardado?.nome) memoria.gravar('nome', guardado.nome);
+  montar(/** @type {Element} */ (document.querySelector('#app')), {
+    loja: new Loja({ abrirCanal, guarda: { ler: () => null, gravar() {}, cadeira: () => undefined } }),
+    memoria,
+    convite: '',
+    soTreino: claude
+      ? 'A IA é o Claude, pelo seu plano, se você permitir. Senão, ela usa frases prontas.'
+      : 'Aqui a IA usa frases prontas, sem modelo de linguagem.',
+  });
+}
+
+// Uma versão nova do artifact recarrega a página de quem está com ela aberta. O
+// apelido que a pessoa estava digitando volta.
+const hot = claude?.hot;
+hot?.snapshot(() => ({
+  nome: /** @type {HTMLInputElement | null} */ (document.querySelector('#nome'))?.value,
+}));
+if (hot?.ready) hot.ready(comecar);
+else comecar(hot?.data);

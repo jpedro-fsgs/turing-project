@@ -74,7 +74,8 @@ export function Moderar({ loja, partida, quem, aoFechar }) {
     ${quem !== 'voce' &&
     html`<p>
       Tirar da sala apaga tudo o que ${nomeDa(quem)} disse nesta rodada. Se for a IA, ela volta na
-      próxima com outro nome, e ninguém fica sabendo.
+      próxima com outro nome, e ninguém fica sabendo. Se for uma pessoa, ela só volta com o
+      convite, e trancar a sala impede isso.
     </p>`}
   <//>`;
 }

@@ -257,6 +257,39 @@ test('durante a partida, quem comanda apaga, tira e encerra, e mais ninguém', a
   m.sala.tratar(ana, { tipo: 'iniciar' });
 });
 
+test('só modera quem comanda uma partida com outra pessoa, mesmo depois que ela sai', async () => {
+  const treino = montar();
+  const { id } = treino.sala.entrar({ nome: 'Ana' });
+  treino.sala.prepararTreino(id);
+  await treino.relogio.avancar(0);
+  assert.deepEqual([treino.ultima(id).sala.comando, treino.ultima(id).sala.modera], [true, false]);
+
+  const m = await jogando(['Ana', 'Beto']);
+  const modera = () => m.ids.map((quem) => m.ultima(quem).sala.modera);
+  assert.deepEqual(modera(), [true, false]);
+  m.sala.tratar(m.ids[1], { tipo: 'sair' });
+  await m.fase(m.ids[0], 'votacao');
+  assert.equal(modera()[0], true, 'se o botão sumisse, a saída contaria que era a última pessoa');
+});
+
+test('o que se apaga depois da votação some também da memória de todos', async () => {
+  const m = await jogando(['Ana', 'Beto', 'Caio']);
+  const [ana, beto] = m.ids;
+  await m.fase(ana, 'escrita');
+  for (const id of m.ids) m.sala.tratar(id, { tipo: 'terminar', texto: `texto de ${id === beto ? 'beto' : 'outra pessoa'}` });
+  await m.fase(ana, 'votacao');
+  const quem = m.ultima(ana).partida.falas[0].find((f) => textoDe(f) === 'texto de beto').autor;
+  const lembrado = (id) => m.caixa.get(id).findLast((x) => x.tipo === 'passadas').rodadas.flatMap((r) => r.falas.flat());
+  await m.fase(ana, 'revelacao');
+  assert.ok(lembrado(beto).some((f) => textoDe(f) === 'texto de beto'));
+  m.sala.tratar(ana, { tipo: 'apagar', rodada: 1, quem, fala: 1 });
+  await m.relogio.ate(() => m.ultima(ana).partida.rodada === 2);
+  for (const id of m.ids) {
+    assert.ok(lembrado(id).every((f) => textoDe(f) !== 'texto de beto'));
+    assert.equal(lembrado(id).filter((f) => f.estado === 'removida').length, 1);
+  }
+});
+
 test('tirar a IA da mesa não conta a ninguém que era ela', async () => {
   const m = await jogando(['Ana', 'Beto', 'Caio', 'Duda']);
   const [ana, beto] = m.ids;

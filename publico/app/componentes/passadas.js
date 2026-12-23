@@ -22,7 +22,7 @@ export function Passadas({ passadas }) {
   const achada = passadas.findIndex((r) => r.numero === escolhida);
   const aberta = achada === -1 ? passadas.length - 1 : achada;
   return html`<details class="passadas">
-    <summary id="titulo-passadas">Rodadas passadas</summary>
+    <summary><h2 id="titulo-passadas">Rodadas passadas</h2></summary>
     <div class="passadas__corpo">
       <p class="apoio">
         Os nomes eram outros, mas a turma é a mesma. Compare o jeito de escrever, para achar a IA ou

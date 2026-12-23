@@ -69,9 +69,25 @@ const placar = (aba) => aba.getByRole('heading', { name: 'Placar', exact: true }
 async function conferirMemoria(aba, mensagem) {
   await aba.getByText('Rodadas passadas', { exact: true }).click();
   const passada = aba.locator('details[open]');
-  await expect(passada.getByRole('listitem').filter({ hasText: 'Você' })).toContainText(mensagem);
+  await expect(passada.locator('.mensagem--voce')).toContainText(mensagem);
   await expect(passada.getByText('IA', { exact: true })).toBeVisible();
 }
+
+/** Até onde o menu do celular aparece nos primeiros quadros da sala. Fechado, ele fica fora da tela. */
+const espiarGaveta = (aba) =>
+  aba.evaluate(
+    () =>
+      new Promise((pronto) => {
+        const bordas = [];
+        const olhar = () => {
+          const gaveta = document.querySelector('.av-lateral');
+          if (gaveta) bordas.push(gaveta.getBoundingClientRect().right);
+          if (bordas.length < 5) requestAnimationFrame(olhar);
+          else pronto(Math.max(...bordas));
+        };
+        olhar();
+      }),
+  );
 
 /** O fim conta os dois jeitos de ganhar: achar a IA e passar por ela. */
 async function conferirFim(aba) {
@@ -87,7 +103,9 @@ test('treino no celular, do apelido ao placar', async ({ abrir }) => {
 
   await aba.getByLabel('Seu apelido').fill('Ana');
   await conferirLargura();
+  const gaveta = espiarGaveta(aba);
   await aba.getByRole('button', { name: 'Treinar sozinho' }).click();
+  expect(await gaveta).toBeLessThanOrEqual(0);
   const mensagem = 'certamente, vale ressaltar o bolo da minha tia';
   await jogar(aba, mensagem, rodada(aba, 2));
   await conferirMemoria(aba, mensagem);

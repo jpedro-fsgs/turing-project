@@ -32,7 +32,7 @@ export function TelaPartida({ loja }) {
   const [moderando, setModerando] = useState(
     /** @type {{ rodada: number, quem: Identidade | 'voce' } | null} */ (null),
   );
-  const moderar = loja.jogo.sala?.comando
+  const moderar = loja.jogo.sala?.modera
     ? (/** @type {Identidade | 'voce'} */ quem) => setModerando({ rodada, quem })
     : undefined;
   const titulo = useRef(/** @type {HTMLElement | null} */ (null));
@@ -57,7 +57,7 @@ export function TelaPartida({ loja }) {
         ${revelacao ? contarRevelacao(partida, revelacao) : partida.podeVotar ? 'Quem é a IA' : 'A sala está votando'}
       </h2>`}
       ${revelacao
-        ? html`<${CartasViradas} partida=${partida} revelacao=${revelacao} />`
+        ? html`<${CartasViradas} partida=${partida} revelacao=${revelacao} moderar=${moderar} />`
         : fase === 'votacao'
           ? html`<${CartasDeVoto}
               partida=${partida}
@@ -241,8 +241,8 @@ function Pontos({ loja, partida, revelacao }) {
   </div>`;
 }
 
-/** O que a barra lateral conta durante a partida. @param {{ loja: Loja }} props */
-export function LateralDaPartida({ loja }) {
+/** O que a barra lateral conta durante a partida. @param {{ loja: Loja, soTreino?: string }} props */
+export function LateralDaPartida({ loja, soTreino }) {
   const { partida, saldo, sala } = loja.jogo;
   if (!partida || partida.fase === 'fim') return null;
   const { rodada, pontos, outros, papel, config } = partida;
@@ -259,20 +259,25 @@ export function LateralDaPartida({ loja }) {
       ${outros.map((n) => html`<li key=${n}><${Avatar} quem=${n} />${nomeDa(n)}</li>`)}
       ${papel === 'escreve' && html`<li><${Avatar} quem="voce" />Você</li>`}
     </ul>
-    ${sala?.comando && html`<${Comando} loja=${loja} trancada=${sala.trancada} />`}`;
+    ${sala?.comando &&
+    html`<${Comando} loja=${loja} trancada=${sala.trancada} soTreino=${soTreino} />`}`;
 }
 
-/** O que quem comanda a sala faz com a partida andando. @param {{ loja: Loja, trancada: boolean }} props */
-function Comando({ loja, trancada }) {
+/**
+ * O que quem comanda a sala faz com a partida andando.
+ * @param {{ loja: Loja, trancada: boolean, soTreino?: string }} props
+ */
+function Comando({ loja, trancada, soTreino }) {
   const [encerrando, setEncerrando] = useState(false);
   return html`<h2 class="av-lateral__grupo">Você comanda a sala</h2>
     <div class="comando">
-      <${Chave}
+      ${!soTreino &&
+      html`<${Chave}
         ligada=${trancada}
         aoMudar=${(/** @type {boolean} */ ligada) => loja.enviar({ tipo: 'trancar', trancada: ligada })}
       >
         Trancar a sala
-      <//>
+      <//>`}
       <button type="button" class="av-btn av-btn--secundaria" onClick=${() => setEncerrando(true)}>
         Encerrar partida
       </button>

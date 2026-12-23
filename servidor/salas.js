@@ -185,7 +185,7 @@ export class Salas {
     const { maximo, limites, relogio, sorteio, tokenizador, ia, criarIA, criarElenco, registro, avisar } =
       this.#o;
     if (this.#fechando) {
-      throw new Recusa('fechando', 'O servidor vai reiniciar. Tente de novo daqui a um minuto.');
+      throw new Recusa('fechando', 'O servidor vai reiniciar. Tente de novo daqui a alguns minutos.');
     }
     if (this.#salas.size >= maximo) {
       throw new Recusa('servidor-cheio', 'O servidor está com todas as salas ocupadas. Tente daqui a pouco.');

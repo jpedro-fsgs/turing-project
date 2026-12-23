@@ -75,7 +75,7 @@ function App({ loja, convite, memoria, tema: temaInicial, soTreino }) {
     botaoTema=${botaoTema}
     sair=${joga ? 'Sair da partida' : 'Sair da sala'}
     aviso=${joga ? aviso : undefined}
-    lateral=${html`<${LateralDaPartida} loja=${loja} />`}
+    lateral=${html`<${LateralDaPartida} loja=${loja} soTreino=${soTreino} />`}
   >
     ${partida !== null && !acabou
       ? html`<${TelaPartida} loja=${loja} />`

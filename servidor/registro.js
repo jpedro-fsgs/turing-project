@@ -5,8 +5,11 @@ import { join } from 'node:path';
 /** @typedef {import('../publico/jogo/registro.js').Registro} Registro */
 
 const DIA = 86_400_000;
-/** O dia e o número da partida. O número é o que as pessoas veem no fim dela. */
-const NOME = /^(\d{4}-\d{2}-\d{2})_([A-Z0-9]{4}-[A-Z0-9]{4})\.json$/;
+/**
+ * O dia e o número da partida. O número é o que as pessoas veem no fim dela. O pedaço
+ * que uma queda deixou também tem conversa de gente, e precisa sumir do mesmo jeito.
+ */
+const NOME = /^(\d{4}-\d{2}-\d{2})_([A-Z0-9]{4}-[A-Z0-9]{4})\.json(\.parte)?$/;
 
 /** @param {string} pasta */
 const pastaDasPartidas = (pasta) => join(pasta, 'partidas');
@@ -61,8 +64,8 @@ async function listar(pasta) {
     throw erro;
   });
   return nomes.sort().flatMap((nome) => {
-    const [, dia, numero] = nome.match(NOME) ?? [];
-    return dia ? [{ dia, numero, arquivo: join(pastaDasPartidas(pasta), nome) }] : [];
+    const [, dia, numero, parte] = nome.match(NOME) ?? [];
+    return dia ? [{ dia, numero, inteira: !parte, arquivo: join(pastaDasPartidas(pasta), nome) }] : [];
   });
 }
 
@@ -88,8 +91,8 @@ export async function apagarPartida(pasta, numero) {
 export async function juntarPartidas(pasta, destino) {
   /** @type {Registro[]} */
   const registros = [];
-  for (const { arquivo } of await listar(pasta)) {
-    registros.push(JSON.parse(await readFile(arquivo, 'utf8')));
+  for (const { arquivo, inteira } of await listar(pasta)) {
+    if (inteira) registros.push(JSON.parse(await readFile(arquivo, 'utf8')));
   }
   const linhas = (/** @type {unknown[]} */ itens) =>
     itens.map((item) => `${JSON.stringify(item)}\n`).join('');

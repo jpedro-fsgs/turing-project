@@ -425,6 +425,8 @@ export interface VistaSala {
   anfitriao: IdJogador;
   /** Quem olha comanda a sala. */
   comando: boolean;
+  /** Quem olha comanda a sala, e a partida tem outra pessoa. No treino não há o que moderar. */
+  modera: boolean;
   /** Vazia durante a partida: nessa hora ninguém confere nomes. */
   jogadores: JogadorNaSala[];
   config: Config;

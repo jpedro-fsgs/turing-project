@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 const RAIZ = new URL('..', import.meta.url);
 const PRONTA = new URL('demo/pronta/', RAIZ);
 /** Do site, o que só faz sentido com o servidor ou com o editor aberto. */
-const FORA = /(\/index\.html|\/app\/(principal|conexao|tema)\.js|\.d\.ts|\.md)$/;
+const FORA = /(\/index\.html|\/app\/(principal|conexao|tema)\.js|\/img\/previa\.png|\.d\.ts|\.md)$/;
 
 const caminho = (relativo, base) => fileURLToPath(new URL(relativo, base));
 

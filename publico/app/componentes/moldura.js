@@ -30,7 +30,9 @@ export function BotaoTema({ tema, trocarTema }) {
  * @param {Filho} props.children
  */
 export function Moldura({ loja, botaoTema, sair, aviso, lateral, children }) {
-  const [aberta, setAberta] = useState(false);
+  // null: ninguém mexeu na gaveta ainda, e ela não tem de onde deslizar.
+  const [mexida, setAberta] = useState(/** @type {boolean | null} */ (null));
+  const aberta = mexida === true;
   const [saindo, setSaindo] = useState(false);
   const botao = useRef(/** @type {HTMLButtonElement | null} */ (null));
   const barra = useRef(/** @type {HTMLElement | null} */ (null));
@@ -78,6 +80,7 @@ export function Moldura({ loja, botaoTema, sair, aviso, lateral, children }) {
         id="lateral"
         class="av-lateral lateral"
         data-aberta=${aberta}
+        data-mexida=${mexida !== null}
         aria-label="Partida e ajuda"
         tabindex="-1"
       >

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { after, before } from 'node:test';
@@ -88,6 +88,23 @@ test('passado o prazo, a partida some sozinha, com o servidor ligado ou ao ligar
   await terceiro.fechar();
   assert.deepEqual((await arquivos(pasta)).map((n) => n.slice(11, 15)), ['CCCC']);
   assert.equal(relogio.pendentes, 0);
+});
+
+test('o pedaço que uma queda deixou some como uma partida inteira, e não estraga a cópia', async () => {
+  const pasta = join(raiz, 'metade');
+  const relogio = new RelogioFalso();
+  const dia = (n) => new Date(relogio.agora() + n * DIA).toISOString().slice(0, 10);
+  const ligar = (dias) => criarRegistro({ pasta, dias, relogio, aoFalhar: assert.fail });
+  const primeiro = await ligar(0);
+  primeiro.gravar(partida('AAAA-2222', dia(0)));
+  await primeiro.fechar();
+  for (const nome of [`${dia(0)}_BBBB-2222`, `${dia(0)}_CCCC-2222`, `${dia(-40)}_DDDD-2222`]) {
+    await writeFile(join(pasta, 'partidas', `${nome}.json.parte`), '{"mensagens":[{"texto":"oi, eu s');
+  }
+  assert.equal(await juntarPartidas(pasta, join(raiz, 'juntas-sem-pedaco')), 1);
+  assert.equal(await apagarPartida(pasta, 'BBBB-2222'), true);
+  await (await ligar(30)).fechar();
+  assert.deepEqual((await arquivos(pasta)).map((n) => n.slice(11, 15)), ['AAAA', 'CCCC']);
 });
 
 test('disco com problema vira aviso, e as partidas seguintes ainda são gravadas', async () => {

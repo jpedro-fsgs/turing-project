@@ -357,6 +357,7 @@ export class Partida {
     if (this.fase === 'fim' || !this.#rodada.escritores.includes(id)) return;
     this.#rodada.tirados.add(id);
     this.#respostas.delete(id);
+    this.#votosGuardados.delete(id);
     this.#digitadores.get(id)?.parar();
     if (this.fase === 'escrita') this.#falasAtuais().get(id)?.apagar();
     if (!this.apagar(id)) this.#aoMudar();
@@ -858,9 +859,10 @@ export class Partida {
       ? TEMPOS.minimoVotacao - 1_000
       : RITMOS[this.#config.ritmo].votacao - 5_000;
     const prazo = Math.min(PRAZO_MAXIMO, util);
-    const valendo = () => !this.#parada && this.#rodada === rodada && this.fase === 'votacao';
     for (const id of rodada.votantes) {
-      if (!this.#agePor(id)) continue;
+      const valendo = () =>
+        !this.#parada && this.#rodada === rodada && this.fase === 'votacao' && this.#agePor(id);
+      if (!valendo()) continue;
       const hora = this.#relogio.agora() + this.#sorteio.entre(6_000, 20_000);
       const chegou = (/** @type {unknown} */ identidade) => {
         if (!valendo()) return;

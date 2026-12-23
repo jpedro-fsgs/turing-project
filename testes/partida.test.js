@@ -693,6 +693,28 @@ test('tirar cala do mesmo jeito uma pessoa e a IA, até o fim da rodada', async 
   }
 });
 
+test('quem é tirado durante a votação não vota mais, seja gente ou a IA', async () => {
+  for (const alvo of ['b', 'ia-1']) {
+    // O voto da IA já está decidido: entra na hora sorteada, ou quando as pessoas terminam.
+    for (const espera of [0, 20_000]) {
+      const m = montar();
+      m.partida.iniciar();
+      await escreverTodos(m, ['a', 'b', 'c']);
+      await fase(m, 'votacao');
+      await m.relogio.avancar(1_000);
+      m.partida.tirar(alvo);
+      if (alvo === 'b') m.partida.definirPresenca('b', false);
+      await m.relogio.avancar(espera);
+      for (const id of ['a', 'b', 'c']) {
+        if (id !== alvo) m.partida.votar(id, m.partida.vistaDe(id).outros[0]);
+      }
+      assert.equal(m.partida.fase, 'revelacao', 'ninguém espera por quem foi tirado');
+      assert.equal(m.partida.historico[0].votos.has(alvo), false, `${alvo}, ${espera} ms`);
+      m.partida.parar();
+    }
+  }
+});
+
 test('a conta de votos não para por quem saiu: ela contaria que era gente', async () => {
   const m = montar({ config: { ias: 'surpresa' }, jogadores: ['a', 'b', 'c', 'd', 'e'].map((id) => humano(id)) });
   m.partida.iniciar();

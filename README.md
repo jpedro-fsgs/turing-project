@@ -79,8 +79,8 @@ Quem comanda a sala escolhe as regras:
 A partida padrão tem 5 rodadas e dura uns dez minutos. São 80 perguntas, e a sala
 não repete nenhuma antes de passar por todas.
 
-A qualquer momento, quem comanda pode trancar a sala, apagar uma mensagem, tirar
-alguém ou encerrar a partida. Faz isso pelos nomes que vê, sem saber quem é quem.
+A qualquer momento, quem comanda pode trancar a sala, apagar uma mensagem da rodada,
+tirar alguém ou encerrar a partida. Faz isso pelos nomes que vê, sem saber quem é quem.
 Quem chega com a partida andando assiste da plateia e joga a próxima. Cada navegador
 ocupa um lugar só, a menos que a sala desligue a regra.
 

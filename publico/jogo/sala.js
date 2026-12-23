@@ -379,6 +379,8 @@ export class Sala {
     }
     const alvo = partida.quemE(id, msg.quem, msg.rodada);
     if (!alvo) return;
+    // Na revelação a rodada já foi para a memória de todos: vai de novo, sem o que se apagar agora.
+    if (partida.fase === 'revelacao') this.#contarPassadas();
     if (msg.tipo === 'apagar') {
       if (Number.isInteger(msg.fala)) partida.apagar(alvo, Number(msg.fala));
     } else if (alvo !== id) {
@@ -436,7 +438,7 @@ export class Sala {
     if (this.#o.fechando?.()) {
       throw new Recusa(
         'fechando',
-        'O servidor vai reiniciar e não começa outra partida. Crie uma sala nova daqui a um minuto.',
+        'O servidor vai reiniciar e não começa outra partida. Crie uma sala nova daqui a alguns minutos.',
       );
     }
     const prontos = [...this.#jogadores.values()].filter((j) => j.presente);
@@ -538,6 +540,15 @@ export class Sala {
     this.#numero = '';
   }
 
+  /**
+   * Se mais alguém é gente na partida. Conta também quem já saiu: uma resposta que
+   * mudasse no meio diria que era a última pessoa.
+   * @param {IdJogador} id
+   */
+  #temOutraPessoa(id) {
+    return this.#partida?.elenco.some((p) => p.tipo === 'humano' && p.id !== id) ?? false;
+  }
+
   /** As pessoas que estão com a sala aberta agora. */
   #ligados() {
     return [...this.#jogadores.values()].filter((j) => j.tipo === 'humano' && j.presente);
@@ -607,6 +618,7 @@ export class Sala {
         // identidade que se cala contaria quem ela era.
         anfitriao: jogando ? '' : this.#anfitriao,
         comando: id === this.#anfitriao,
+        modera: id === this.#anfitriao && this.#temOutraPessoa(id),
         jogadores: jogando
           ? []
           : todos.map(({ id: quem, nome, tipo, presente }) => ({ id: quem, nome, tipo, presente })),

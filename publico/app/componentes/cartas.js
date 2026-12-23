@@ -77,11 +77,15 @@ export function CartasDeVoto({ partida, escolha, escolher, moderar }) {
  * As mesmas cartas, viradas: quem era quem e quantos votos levou. Ficam na
  * ordem da votação, para o olho achar cada uma onde estava.
  *
- * @param {{ partida: VistaPartida, revelacao: Revelacao }} props
+ * @param {object} props
+ * @param {VistaPartida} props.partida
+ * @param {Revelacao} props.revelacao
+ * @param {(quem: Identidade | 'voce') => void} [props.moderar] só para quem comanda a sala
  */
-export function CartasViradas({ partida, revelacao }) {
+export function CartasViradas({ partida, revelacao, moderar }) {
   const votos = new Map(revelacao.recebidos.map((r) => [r.autor, r.votos]));
-  const ordem = [...partida.outros, ...(votos.has('voce') ? ['voce'] : [])];
+  /** @type {(Identidade | 'voce')[]} */
+  const ordem = [...partida.outros, ...(votos.has('voce') ? [/** @type {const} */ ('voce')] : [])];
   return html`<ul class="cartas">
     ${ordem.map((n) => {
       const saiu = revelacao.eliminado === n;
@@ -89,19 +93,21 @@ export function CartasViradas({ partida, revelacao }) {
         ? revelacao.ias.includes(n)
         : revelacao.poupada === n || (saiu && revelacao.eliminadoEraIa);
       const recebidos = votos.get(n) ?? 0;
-      return html`<li
-        key=${n}
-        class="av-card av-card--compacto carta ${eraIa || saiu ? 'av-selecionado carta--marcada' : ''}"
-      >
-        <span class="carta__topo">
-          <${Avatar} quem=${n} />
-          <strong class="av-card__titulo">${nomeDa(n)}</strong>
-          ${eraIa && html`<span class="av-badge av-badge--primaria">IA</span>`}
-          ${saiu && html`<span class="av-badge">Saiu</span>`}
-          ${partida.voto === n && html`<span class="av-badge">Seu voto</span>`}
-        </span>
-        <${Dito} partida=${partida} autor=${n} />
-        <span class="carta__votos">${contar(recebidos, 'voto', 'votos')}</span>
+      return html`<li key=${n} class="carta-caixa">
+        <div
+          class="av-card av-card--compacto carta ${eraIa || saiu ? 'av-selecionado carta--marcada' : ''}"
+        >
+          <span class="carta__topo">
+            <${Avatar} quem=${n} />
+            <strong class="av-card__titulo">${nomeDa(n)}</strong>
+            ${eraIa && html`<span class="av-badge av-badge--primaria">IA</span>`}
+            ${saiu && html`<span class="av-badge">Saiu</span>`}
+            ${partida.voto === n && html`<span class="av-badge">Seu voto</span>`}
+          </span>
+          <${Dito} partida=${partida} autor=${n} />
+          <span class="carta__votos">${contar(recebidos, 'voto', 'votos')}</span>
+        </div>
+        ${moderar && html`<${BotaoModerar} quem=${n} abrir=${moderar} />`}
       </li>`;
     })}
   </ul>`;
