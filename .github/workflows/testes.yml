@@ -10,16 +10,27 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# O jogo aceita do Node 22 em diante e vai ao ar com o da imagem Docker. A versão sai do
+# Dockerfile, para um pedido do Dependabot que a troque já ser testado com a nova.
 jobs:
   testes:
-    name: Testes e tipos
+    name: Testes e tipos no Node ${{ matrix.node }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['22', do Docker]
     steps:
       - uses: actions/checkout@v7
+      - name: Ler a versão do Node no Dockerfile
+        id: docker
+        run: |
+          versao=$(grep -oPm1 '^FROM node:\K\d+' Dockerfile)
+          echo "node=$versao" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: ${{ matrix.node == 'do Docker' && steps.docker.outputs.node || matrix.node }}
           cache: npm
       - run: npm ci
       - run: npm run checar
@@ -35,9 +46,14 @@ jobs:
         navegador: [chromium, firefox, webkit]
     steps:
       - uses: actions/checkout@v7
+      - name: Ler a versão do Node no Dockerfile
+        id: docker
+        run: |
+          versao=$(grep -oPm1 '^FROM node:\K\d+' Dockerfile)
+          echo "node=$versao" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: ${{ steps.docker.outputs.node }}
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps ${{ matrix.navegador }}
