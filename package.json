@@ -5,17 +5,22 @@
   "description": "Jogo de conversa: todos procuram a IA escondida na sala e tentam passar por ela.",
   "type": "module",
   "engines": {
-    "node": ">=22.9"
+    "node": ">=22.18"
   },
   "scripts": {
-    "start": "node --env-file-if-exists=.env servidor/index.js",
-    "dev": "node --watch --env-file-if-exists=.env servidor/index.js --dev",
-    "dados": "node --env-file-if-exists=.env servidor/dados.js",
-    "test": "node --test \"testes/**/*.test.js\"",
-    "navegador": "playwright test",
-    "checar": "tsc -p jsconfig.json",
-    "demo": "node demo/montar.js",
-    "previa": "node ferramentas/previa.js"
+    "prestart": "npm run build",
+    "start": "node --env-file-if-exists=.env dist/servidor.js",
+    "dev": "node ferramentas/desenvolver.ts",
+    "build": "node ferramentas/construir.ts",
+    "demo": "node ferramentas/construir.ts --demo",
+    "dados": "node --env-file-if-exists=.env servidor/dados.ts",
+    "imagens": "node ferramentas/imagens.ts",
+    "tipos": "tsc -p . && tsc -p app && tsc -p servidor",
+    "formatar": "prettier --write .",
+    "pretest": "npm run build",
+    "test": "node --test \"testes/**/*.test.ts\"",
+    "prenavegador": "npm run build",
+    "navegador": "playwright test"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.25.0",
@@ -25,7 +30,12 @@
   "devDependencies": {
     "@types/node": "22.20.8",
     "@types/ws": "8.18.2",
+    "esbuild": "0.28.2",
+    "oxlint": "1.99.0",
+    "oxlint-tsgolint": "7.1.2000",
     "playwright": "1.66.1",
+    "preact": "11.3.0",
+    "prettier": "3.10.3",
     "typescript": "7.1.2"
   }
 }

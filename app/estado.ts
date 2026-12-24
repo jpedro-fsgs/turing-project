@@ -1,0 +1,157 @@
+import { juntar } from '../jogo/mencoes.ts';
+import type {
+  MensagemServidor,
+  Rascunho,
+  RodadaPassada,
+  VistaPartida,
+  VistaSala,
+} from '../jogo/tipos.ts';
+
+/**
+ * O que a tela sabe, e como cada mensagem do servidor muda isso. Funções puras:
+ * a mesma conta roda no navegador e nos testes, contra a sala de verdade.
+ */
+
+export interface Estado {
+  sala: VistaSala | null;
+  partida: VistaPartida | null;
+  /** As rodadas que já acabaram, com os nomes que tinham para esta pessoa. */
+  passadas: RodadaPassada[];
+  /** O texto como está na tela, talvez à frente do servidor. */
+  rascunho: Rascunho;
+  /** Sugestões que restam. */
+  saldo: number;
+  /** Relógio daqui menos o do servidor, em ms. */
+  deslocamento: number;
+  erro: { codigo: string; mensagem: string; vez: number } | null;
+  /** Por que não está mais na sala. */
+  fora: 'removido' | 'saiu' | 'fechada' | 'reinicio' | 'expirou' | null;
+}
+
+const SEM_RASCUNHO: Readonly<Rascunho> = Object.freeze({
+  texto: '',
+  publicado: 0,
+  marcas: [],
+  pronta: false,
+  cortada: false,
+  encerrada: false,
+});
+
+export const ESTADO_INICIAL: Readonly<Estado> = Object.freeze({
+  sala: null,
+  partida: null,
+  passadas: [],
+  rascunho: SEM_RASCUNHO,
+  saldo: 0,
+  deslocamento: 0,
+  erro: null,
+  fora: null,
+});
+
+/** Muda quando abre uma fala nova. */
+function chaveDaFala(p: VistaPartida | null) {
+  return p?.rascunho ? `${p.rodada}.${p.fala}` : null;
+}
+
+/** @param agora relógio local */
+export function aplicar(estado: Estado, msg: MensagemServidor, agora: number): Estado {
+  switch (msg.tipo) {
+    case 'sala':
+      return {
+        ...estado,
+        sala: msg.sala,
+        partida: msg.partida,
+        rascunho: conciliar(estado, msg.partida),
+        saldo: msg.partida?.saldo ?? 0,
+        deslocamento: msg.partida ? agora - msg.partida.agora : estado.deslocamento,
+        fora: null,
+      };
+
+    case 'tokens': {
+      const { partida } = estado;
+      const atual = partida?.falas.at(-1);
+      if (!partida || !atual) return estado;
+      const nova = atual.map((mensagem) => {
+        const itens = msg.itens.filter((i) => i.autor === mensagem.autor);
+        if (itens.length === 0) return mensagem;
+        const trechos = [...mensagem.trechos];
+        let { estado: situacao } = mensagem;
+        for (const item of itens) {
+          if ('fim' in item) situacao = trechos.length > 0 ? 'encerrada' : 'silencio';
+          else juntar(trechos, item.trecho);
+        }
+        return { ...mensagem, trechos, estado: situacao };
+      });
+      return { ...estado, partida: { ...partida, falas: [...partida.falas.slice(0, -1), nova] } };
+    }
+
+    case 'meu-stream': {
+      const { rascunho } = estado;
+      const { publicado, cortada, encerrada } = msg;
+      const andou = publicado > rascunho.publicado;
+      return {
+        ...estado,
+        rascunho: {
+          ...rascunho,
+          // Alcançado: vale o texto do servidor, que travou antes do último toque.
+          texto: cortada ? msg.texto : rascunho.texto,
+          publicado,
+          marcas: andou ? [...rascunho.marcas, publicado] : rascunho.marcas,
+          cortada,
+          encerrada,
+        },
+      };
+    }
+
+    case 'corrigir': {
+      const { rascunho } = estado;
+      // Quem seguiu digitando enquanto a resposta vinha não perde as letras.
+      const aberto = !rascunho.cortada && !rascunho.encerrada;
+      const adiante = aberto && combina(rascunho.texto, msg);
+      return {
+        ...estado,
+        saldo: msg.saldo,
+        rascunho: {
+          ...rascunho,
+          texto: adiante ? rascunho.texto : msg.texto,
+          publicado: msg.publicado,
+          pronta: msg.pronta && (!adiante || rascunho.texto === msg.texto),
+        },
+      };
+    }
+
+    case 'passadas':
+      return { ...estado, passadas: msg.rodadas };
+
+    case 'erro':
+      return {
+        ...estado,
+        erro: { codigo: msg.codigo, mensagem: msg.mensagem, vez: (estado.erro?.vez ?? 0) + 1 },
+      };
+
+    case 'fora':
+      return { ...ESTADO_INICIAL, fora: msg.motivo };
+
+    default:
+      return estado;
+  }
+}
+
+/**
+ * O rascunho que fica depois de uma vista completa. No meio da mesma fala o
+ * texto da tela costuma estar um pouco à frente do que o servidor recebeu, e é
+ * ele que vale. Numa fala nova, ou numa página recém-aberta, vale o do servidor.
+ */
+function conciliar(estado: Estado, partida: VistaPartida | null): Rascunho {
+  const dele = partida?.rascunho;
+  if (!dele) return SEM_RASCUNHO;
+  const mesma = chaveDaFala(estado.partida) === chaveDaFala(partida);
+  const meu = estado.rascunho.texto;
+  if (!mesma || dele.cortada || dele.encerrada || !combina(meu, dele)) return dele;
+  return { ...dele, texto: meu, pronta: dele.pronta && meu === dele.texto };
+}
+
+/** O texto da tela ainda pode valer: não mexe no que já foi publicado. */
+function combina(meu: string, dele: { texto: string; publicado: number }) {
+  return meu.startsWith(dele.texto.slice(0, dele.publicado));
+}

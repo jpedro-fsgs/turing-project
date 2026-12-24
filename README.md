@@ -8,7 +8,7 @@ que faça os outros acharem que a IA é você.
 
 ## Jogar
 
-Com o Node 22.9 ou mais novo:
+Com o Node 22.18 ou mais novo:
 
 ```bash
 npm install
@@ -91,8 +91,9 @@ cp .env.example .env
 docker compose up -d --build
 ```
 
-O compose guarda as partidas gravadas num volume. Sem Docker, `npm ci --omit=dev`
-e `npm start` fazem o mesmo.
+O compose guarda as partidas gravadas num volume. Sem Docker, `npm ci` e `npm start`
+fazem o mesmo. Onde só ficam as dependências de produção, monte antes com
+`npm run build` e suba com `node dist/servidor.js`.
 
 Para atualizar, rode o mesmo comando. O servidor para de abrir salas e espera até dez
 minutos pelas partidas em andamento, então a troca pode demorar.
@@ -164,7 +165,7 @@ Tudo se ajusta no `.env`:
 
 ## Só o treino, sem servidor
 
-`npm run demo` junta em `demo/pronta/` uma página que roda inteira no navegador,
+`npm run demo` junta em `dist/demo/` uma página que roda inteira no navegador,
 só com o treino. Qualquer hospedagem de arquivos serve. Publicada como artifact no
 claude.ai, a IA é o Claude de quem abriu a página, pelo plano da pessoa e com a
 permissão dela. Em outro lugar, usa frases prontas. O vocabulário do tokenizador,
@@ -175,7 +176,7 @@ de 2 MB, vem do jsDelivr ou do unpkg.
 A IA recebe o que uma pessoa receberia: a pergunta, as mensagens com os nomes do
 mapa dela, as menções traduzidas e as rodadas passadas como ela as viu. Não recebe
 quem é gente nem quem votou em quem. O objetivo dela está no prompt, em
-[`publico/jogo/prompt.js`](publico/jogo/prompt.js): pontuar por quem *não* vota
+[`jogo/prompt.ts`](jogo/prompt.ts): pontuar por quem *não* vota
 nela, no meio de gente que se finge de robô.
 
 - **Memória.** Ela lembra o que todos disseram nas rodadas que acabaram, inclusive o
@@ -241,13 +242,13 @@ então pode trazer o que alguém contou sobre si. Por isso o fim da partida most
 número dela, e com ele se apaga:
 
 ```bash
-docker compose exec jogo node servidor/dados.js apagar K7QF-3MXD
+docker compose exec jogo node dist/dados.js apagar K7QF-3MXD
 ```
 
 Para estudar, junte tudo em dois arquivos JSON Lines:
 
 ```bash
-docker compose exec jogo node servidor/dados.js juntar /tmp/estudo
+docker compose exec jogo node dist/dados.js juntar /tmp/estudo
 ```
 
 ```bash
@@ -268,33 +269,37 @@ antes de convidar desconhecidos.
 ## Código
 
 ```
-publico/        a raiz do site
-  jogo/         regras, partida e sala; roda no servidor e no navegador
-  app/          telas e componentes, em Preact, sem etapa de build
-  estilo/       Alvorada Apps e o estilo do jogo
+jogo/           regras, partida e sala; roda no servidor e no navegador
+app/            telas e componentes, em Preact, e o estilo
 servidor/       HTTP, WebSocket, Claude e gravação
+publico/        o que o site serve sem mexer, como as imagens
 demo/           a página do treino sem servidor
 testes/         unidade, integração, partidas inteiras e navegador
-ferramentas/    o que gera a imagem do convite
+ferramentas/    o que monta o site e gera a imagem do convite
 docs/           o estudo do BPE
+dist/           o que vai ao ar, montado por npm run build
 ```
 
 O servidor decide tudo, e cada pessoa recebe só o que pode saber. Uma partida
-inteira roda em `publico/jogo/` sem rede nem disco, com relógio e sorteio
-trocáveis, e é assim que os testes jogam dezenas delas em segundos.
+inteira roda em `jogo/` sem rede nem disco, com relógio e sorteio trocáveis, e é
+assim que os testes jogam dezenas delas em segundos.
+
+É tudo TypeScript. O Node roda os arquivos `.ts` como estão, e o esbuild junta o
+site e o servidor em `dist/`.
 
 ```bash
+npm run dev          # refaz o site e reinicia o servidor quando um arquivo muda
 npm test             # PARTIDAS=500 npm test joga uma bateria maior
-npm run checar       # tipos, pelo JSDoc
+npm run tipos        # confere os tipos
 npm run navegador    # partidas em Chromium, Firefox e WebKit; antes, npx playwright install
-npm run dev          # reinicia quando um arquivo muda
+npm run formatar     # arruma o código
 ```
 
-A cada push, o GitHub Actions roda os três primeiros com o Node da imagem Docker e
-repete os dois primeiros no Node 22. O Dependabot abre pedidos de atualização das
+A cada push, o GitHub Actions roda testes, tipos e navegadores com o Node da imagem
+Docker, e repete testes e tipos no Node 22. O Dependabot abre pedidos de atualização das
 dependências.
 
-`publico/estilo/alvorada.css` é cópia fiel do `components/bundle.css` do Alvorada Apps,
+`app/estilo/alvorada.css` é cópia fiel do `components/bundle.css` do Alvorada Apps,
 e `tokens.css` sai do `tokens.json`. Os dois vieram da versão 5, de 10/12/2026. Quando
 o design system mudar, compare e copie de novo; o que é do jogo fica em `jogo.css`.
 
@@ -302,8 +307,7 @@ o design system mudar, compare e copie de novo; o que é do jogo fica em `jogo.c
 
 A interface segue o design system Alvorada Apps, com as fontes Funnel Display,
 Geologica e Geist Mono, que vão junto com o jogo sob a licença SIL Open Font. O jogo usa
-[Preact](https://preactjs.com) e [htm](https://github.com/developit/htm), copiados
-em `publico/vendor/`, além de [js-tiktoken](https://github.com/dqbd/tiktoken),
+[Preact](https://preactjs.com), [js-tiktoken](https://github.com/dqbd/tiktoken),
 [ws](https://github.com/websockets/ws) e o SDK da Anthropic. A referência mais
 próxima é *Human or Not*, da AI21 (2023), que era um contra um e sem gente
 imitando IA.

@@ -1,0 +1,396 @@
+import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import test from 'node:test';
+import { RelogioFalso } from '../jogo/relogio.ts';
+import { sorteioComSemente } from '../jogo/sorteio.ts';
+import { criarCanalLocal } from '../app/local.ts';
+import { Loja } from '../app/loja.ts';
+import { criarGuarda, criarMemoria } from '../app/memoria.ts';
+import { Limites } from '../servidor/limites.ts';
+import { Salas } from '../servidor/salas.ts';
+import { existe, tokenizador } from './apoio.ts';
+import type { WebSocket } from 'ws';
+import type { Avisos, Canal, Loja as TipoDaLoja } from '../app/loja.ts';
+import type { Cerebro, MensagemCliente, Relogio } from '../jogo/tipos.ts';
+
+const casa = (relogio: Relogio, semente = 5) => ({
+  relogio,
+  sorteio: sorteioComSemente(semente),
+  tokenizador,
+  ia: { modelo: null },
+  criarIA: (reserva: Cerebro) => reserva,
+  criarElenco: () => null,
+  registro: null,
+});
+
+/** Um WebSocket de mentira, visto do servidor. */
+class Ponta extends EventEmitter {
+  readyState = 1;
+  readonly bufferedAmount = 0;
+  readonly #avisos: Avisos;
+
+  constructor(avisos: Avisos) {
+    super();
+    this.#avisos = avisos;
+  }
+
+  send(texto: string) {
+    queueMicrotask(() => this.#avisos.aoReceber(JSON.parse(texto)));
+  }
+
+  close(codigo: number) {
+    if (this.readyState !== 1) return;
+    this.largar();
+    queueMicrotask(() => this.#avisos.aoFechar(codigo));
+  }
+
+  derrubar() {
+    this.close(1006);
+  }
+
+  /** A página fechou a conexão: só o servidor fica sabendo. */
+  largar() {
+    if (this.readyState !== 1) return;
+    this.readyState = 3;
+    this.emit('close');
+  }
+}
+
+/** A rede entre uma página e o servidor, com as duas pontas na mão. */
+class Rede {
+  ligada = true;
+  readonly conexoes: Ponta[] = [];
+  readonly enviadas: MensagemCliente[] = [];
+  readonly #salas: Salas;
+
+  constructor(salas: Salas) {
+    this.#salas = salas;
+  }
+
+  readonly abrirCanal = (avisos: Avisos): Canal => {
+    const ws = new Ponta(avisos);
+    this.conexoes.push(ws);
+    queueMicrotask(() => {
+      if (!this.ligada) return ws.derrubar();
+      this.#salas.atender(ws as unknown as WebSocket, null);
+      avisos.aoAbrir();
+    });
+    return {
+      enviar: (msg) => {
+        if (ws.readyState !== 1) return;
+        this.enviadas.push(msg);
+        ws.emit('message', JSON.stringify(msg), false);
+      },
+      fechar: () => ws.largar(),
+    };
+  };
+
+  /** A conexão mais nova cai sem avisar. */
+  cair() {
+    existe(this.conexoes.at(-1)).derrubar();
+  }
+}
+
+/** O que a tela tem agora, para os testes que já esperaram por isso. */
+const salaDe = ({ jogo }: TipoDaLoja) => existe(jogo.sala);
+const erroDe = ({ jogo }: TipoDaLoja) => existe(jogo.erro).codigo;
+
+function montar() {
+  const relogio = new RelogioFalso();
+  const salas = new Salas({
+    ...casa(relogio),
+    maximo: 5,
+    limites: new Limites({ salasPorEndereco: 0, relogio }),
+    senha: null,
+    avisar: assert.fail,
+  });
+  const pessoa = (guarda = criarGuarda(bloqueada, bloqueada)) => {
+    const rede = new Rede(salas);
+    return { rede, guarda, loja: new Loja({ abrirCanal: rede.abrirCanal, guarda, relogio }) };
+  };
+  return { relogio, salas, pessoa };
+}
+
+/** Um navegador que não deixa guardar nada. */
+const bloqueada = criarMemoria(() => {
+  throw new Error('memória bloqueada');
+});
+
+/** O sessionStorage de uma aba, ou o localStorage de um navegador. */
+function memoriaDeVerdade() {
+  const itens = new Map<string, string>();
+  return criarMemoria(() => ({
+    getItem: (chave) => itens.get(chave) ?? null,
+    setItem: (chave, valor) => void itens.set(chave, valor),
+    removeItem: (chave) => void itens.delete(chave),
+  }));
+}
+
+/** Ana numa partida com dois simulados, no momento de escrever. */
+async function escrevendo() {
+  const m = montar();
+  const ana = m.pessoa();
+  const { loja } = ana;
+  loja.pedir({ tipo: 'criar', nome: 'Ana' });
+  await m.relogio.avancar(0);
+  for (let i = 0; i < 2; i++) loja.enviar({ tipo: 'adicionar-simulado' });
+  loja.enviar({ tipo: 'iniciar' });
+  await m.relogio.ate(() => loja.jogo.partida?.fase === 'escrita');
+  return { ...m, ...ana };
+}
+
+test('abrir uma sala leva a ela e guarda o lugar, mesmo sem a memória do navegador', async () => {
+  const { relogio, pessoa } = montar();
+  const { loja, guarda } = pessoa();
+  let avisos = 0;
+  loja.assinar(() => avisos++);
+  loja.pedir({ tipo: 'criar', nome: 'Ana' });
+  assert.equal(loja.rede, 'ligando');
+  await relogio.avancar(0);
+  assert.equal(loja.rede, 'ligada');
+  assert.equal(salaDe(loja).jogadores[0].nome, 'Ana');
+  assert.equal(guarda.ler()?.codigo, salaDe(loja).codigo);
+  assert.ok(avisos > 0);
+});
+
+test('um pedido recusado vira erro na tela, e dá para tentar de novo na mesma conexão', async () => {
+  const { relogio, pessoa } = montar();
+  const { loja, rede } = pessoa();
+  loja.pedir({ tipo: 'criar', nome: 'IA' });
+  await relogio.avancar(0);
+  assert.equal(erroDe(loja), 'nome');
+  assert.equal(loja.jogo.sala, null);
+  loja.pedir({ tipo: 'criar', nome: 'Iara' });
+  await relogio.avancar(0);
+  assert.equal(loja.jogo.erro, null);
+  assert.ok(loja.jogo.sala);
+  assert.equal(rede.conexoes.length, 1);
+});
+
+test('o erro some quando a pessoa tenta outra coisa', async () => {
+  const { relogio, pessoa } = montar();
+  const { loja } = pessoa();
+  loja.pedir({ tipo: 'criar', nome: 'Ana' });
+  await relogio.avancar(0);
+  loja.enviar({ tipo: 'iniciar' });
+  await relogio.avancar(0);
+  assert.equal(erroDe(loja), 'poucos');
+  loja.enviar({ tipo: 'adicionar-simulado' });
+  await relogio.avancar(0);
+  assert.equal(loja.jogo.erro, null, 'não pode reaparecer no fim da partida');
+});
+
+test('sem servidor, o pedido termina com uma explicação', async () => {
+  const { relogio, pessoa } = montar();
+  const { loja, rede } = pessoa();
+  rede.ligada = false;
+  loja.pedir({ tipo: 'criar', nome: 'Ana' });
+  await relogio.avancar(0);
+  assert.equal(loja.rede, 'parada');
+  assert.equal(erroDe(loja), 'rede');
+});
+
+test('recarregar a página devolve o mesmo lugar', async () => {
+  const { relogio, pessoa } = montar();
+  const antes = pessoa();
+  antes.loja.pedir({ tipo: 'criar', nome: 'Ana' });
+  await relogio.avancar(0);
+  const { eu } = salaDe(antes.loja);
+  antes.rede.cair();
+  const depois = pessoa(antes.guarda);
+  assert.equal(depois.loja.retomar(), true);
+  assert.equal(depois.loja.rede, 'religando');
+  await relogio.avancar(0);
+  assert.equal(depois.loja.rede, 'ligada');
+  assert.equal(salaDe(depois.loja).eu, eu);
+});
+
+test('se a sala guardada não existe mais, a tela inicial diz isso', async () => {
+  const { relogio, pessoa } = montar();
+  const { loja, guarda } = pessoa();
+  assert.equal(loja.retomar(), false);
+  guarda.gravar({ codigo: 'ZZZZZ', ficha: 'velha' });
+  loja.retomar();
+  await relogio.avancar(0);
+  assert.equal(loja.jogo.fora, 'expirou');
+  assert.equal(guarda.ler(), null);
+  assert.equal(loja.rede, 'parada');
+});
+
+test('a queda no meio da escrita não perde o que se digitou enquanto isso', async () => {
+  const { relogio, loja, rede } = await escrevendo();
+  loja.escrever('comecei a escrever');
+  await relogio.avancar(100);
+  rede.cair();
+  await relogio.avancar(0);
+  assert.equal(loja.rede, 'religando');
+  loja.escrever('comecei a escrever e continuei sem rede');
+  await relogio.avancar(1_000);
+  assert.equal(loja.rede, 'ligada');
+  assert.equal(loja.jogo.rascunho.texto, 'comecei a escrever e continuei sem rede');
+  assert.deepEqual(rede.enviadas.at(-1), {
+    tipo: 'rascunho',
+    texto: 'comecei a escrever e continuei sem rede',
+  });
+});
+
+test('as tentativas espaçam, e a rede de volta não precisa esperar a próxima', async () => {
+  const { relogio, loja, rede } = await escrevendo();
+  rede.ligada = false;
+  rede.cair();
+  await relogio.avancar(20_000);
+  const tentadas = rede.conexoes.length;
+  assert.ok(tentadas >= 5 && tentadas <= 7, `tentou ${tentadas} vezes`);
+  rede.ligada = true;
+  loja.tentarAgora();
+  await relogio.avancar(0);
+  assert.equal(loja.rede, 'ligada');
+});
+
+test('teclas seguidas viram um envio só', async () => {
+  const { relogio, loja, rede } = await escrevendo();
+  const antes = rede.enviadas.length;
+  for (const texto of ['o', 'oi', 'oi ', 'oi g', 'oi ge']) loja.escrever(texto);
+  await relogio.avancar(200);
+  assert.deepEqual(rede.enviadas.slice(antes), [{ tipo: 'rascunho', texto: 'oi ge' }]);
+});
+
+test('a sugestão gasta o saldo, e o que se digitou logo depois fica', async () => {
+  const { relogio, loja } = await escrevendo();
+  const { saldo } = loja.jogo;
+  loja.escrever('isso é fundam');
+  loja.usarSugestao('fundamental');
+  assert.equal(loja.jogo.rascunho.texto, 'isso é fundamental ');
+  loja.escrever('isso é fundamental para');
+  await relogio.avancar(200);
+  assert.equal(loja.jogo.saldo, saldo - 1);
+  assert.equal(loja.jogo.rascunho.texto, 'isso é fundamental para');
+});
+
+test('alcançado pelo stream, o texto volta ao que o servidor travou', async () => {
+  const { relogio, loja } = await escrevendo();
+  loja.escrever('uma frase que ninguém termin');
+  await relogio.ate(() => loja.jogo.rascunho.cortada);
+  const { texto, publicado, marcas } = loja.jogo.rascunho;
+  assert.equal(texto, 'uma frase que ninguém termin');
+  assert.equal(publicado, texto.length);
+  assert.equal(marcas.at(-1), publicado);
+  loja.escrever(`${texto}ou`);
+  await relogio.avancar(200);
+  assert.equal(loja.jogo.rascunho.texto, texto);
+});
+
+test('terminada a mensagem, mexer nela volta a deixar em aberto', async () => {
+  const { relogio, loja } = await escrevendo();
+  loja.terminar();
+  assert.equal(loja.jogo.rascunho.pronta, false, 'vazia não termina');
+  loja.escrever('pronto');
+  loja.terminar();
+  await relogio.avancar(200);
+  assert.equal(loja.jogo.rascunho.pronta, true);
+  loja.escrever('pronto mesmo');
+  assert.equal(loja.jogo.rascunho.pronta, false);
+});
+
+test('o mesmo lugar em duas abas fica com a mais nova, e dá para pegar de volta', async () => {
+  const { relogio, pessoa } = montar();
+  const a = pessoa();
+  a.loja.pedir({ tipo: 'criar', nome: 'Ana' });
+  await relogio.avancar(0);
+  const b = pessoa(a.guarda);
+  b.loja.retomar();
+  await relogio.avancar(0);
+  assert.equal(a.loja.rede, 'outra-aba');
+  assert.equal(b.loja.rede, 'ligada');
+  await relogio.avancar(60_000);
+  assert.equal(b.loja.rede, 'ligada', 'as abas não podem ficar disputando');
+  a.loja.retomar();
+  await relogio.avancar(0);
+  assert.equal(a.loja.rede, 'ligada');
+  assert.equal(b.loja.rede, 'outra-aba');
+});
+
+test('a mesma sala em outra aba do navegador cai no mesmo lugar, e não numa segunda pessoa', async () => {
+  const { relogio, pessoa } = montar();
+  const navegador = memoriaDeVerdade();
+  const aba = () => pessoa(criarGuarda(memoriaDeVerdade(), navegador));
+  const primeira = aba();
+  primeira.loja.pedir({ tipo: 'criar', nome: 'Ana' });
+  await relogio.avancar(0);
+  const { codigo, eu } = salaDe(primeira.loja);
+  const segunda = aba();
+  segunda.loja.entrar('Ana de novo', codigo);
+  await relogio.avancar(0);
+  assert.equal(salaDe(segunda.loja).eu, eu);
+  assert.equal(salaDe(segunda.loja).jogadores.length, 1);
+  assert.equal(primeira.loja.rede, 'outra-aba');
+  const deOutraPessoa = pessoa(criarGuarda(memoriaDeVerdade(), memoriaDeVerdade()));
+  deOutraPessoa.loja.entrar('Beto', codigo);
+  await relogio.avancar(0);
+  assert.notEqual(salaDe(deOutraPessoa.loja).eu, eu);
+});
+
+test('a memória das rodadas chega à tela e sobrevive a uma página recarregada', async () => {
+  const { relogio, pessoa } = montar();
+  const antes = pessoa();
+  antes.loja.pedir({ tipo: 'treinar', nome: 'Ana' });
+  await relogio.avancar(0);
+  assert.deepEqual(antes.loja.jogo.passadas, []);
+  await relogio.ate(() => antes.loja.jogo.partida?.rodada === 2);
+  const { passadas } = antes.loja.jogo;
+  assert.equal(passadas.length, 1);
+  antes.rede.cair();
+  const depois = pessoa(antes.guarda);
+  depois.loja.retomar();
+  await relogio.avancar(0);
+  assert.deepEqual(depois.loja.jogo.passadas, passadas);
+});
+
+test('sair funciona com e sem conexão', async () => {
+  const { relogio, pessoa } = montar();
+  const { loja, rede, guarda } = pessoa();
+  for (const derruba of [false, true]) {
+    loja.pedir({ tipo: 'criar', nome: 'Ana' });
+    await relogio.avancar(0);
+    assert.ok(loja.jogo.sala);
+    if (derruba) {
+      rede.ligada = false;
+      rede.cair();
+      await relogio.avancar(0);
+    }
+    loja.sair();
+    await relogio.avancar(0);
+    assert.equal(loja.jogo.fora, 'saiu');
+    assert.equal(loja.rede, 'parada');
+    assert.equal(guarda.ler(), null);
+  }
+  assert.equal(relogio.pendentes > 0, true, 'a sala vazia ainda espera por quem caiu');
+});
+
+test('o treino inteiro roda dentro da página, até o placar', async () => {
+  const relogio = new RelogioFalso();
+  const guarda = criarGuarda(bloqueada, bloqueada);
+  const loja = new Loja({ abrirCanal: criarCanalLocal(casa(relogio)), guarda, relogio });
+  loja.pedir({ tipo: 'treinar', nome: 'IA' });
+  await relogio.avancar(0);
+  assert.equal(erroDe(loja), 'nome');
+  loja.pedir({ tipo: 'treinar', nome: 'Ana' });
+  await relogio.avancar(0);
+  assert.equal(loja.jogo.partida?.fase, 'abertura');
+  loja.assinar(() => {
+    const { partida, rascunho } = loja.jogo;
+    if (partida?.fase === 'escrita' && rascunho.texto === '') loja.escrever('oi, sou gente ');
+    if (partida?.podeVotar && partida.voto === null) {
+      loja.enviar({ tipo: 'votar', em: partida.outros[0] });
+    }
+    if (partida?.revelacao?.continuou === false) loja.enviar({ tipo: 'continuar' });
+  });
+  await relogio.ate(() => loja.jogo.partida?.fase === 'fim');
+  const fim = existe(loja.jogo.partida?.fim);
+  assert.equal(fim.rodadas.length, 3);
+  assert.equal(fim.placar.length, 5);
+  assert.ok(fim.rodadas.every((r) => r.falas.flat().some((m) => m.voce && !m.silencio)));
+  loja.sair();
+  await relogio.avancar(0);
+  assert.equal(loja.jogo.fora, 'saiu');
+});

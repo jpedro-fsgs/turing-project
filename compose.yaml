@@ -4,16 +4,16 @@ services:
     restart: unless-stopped
     init: true
     # Tempo para as partidas em andamento acabarem e o placar ser lido.
-    stop_grace_period: "${MINUTOS_PARA_DESLIGAR:-10}m90s"
+    stop_grace_period: '${MINUTOS_PARA_DESLIGAR:-10}m90s'
     env_file:
       - path: .env
         required: false
     environment:
       # PORT e ENDERECO do .env valem do lado de fora; dentro é sempre assim.
       PORT: 3000
-      ENDERECO: ""
+      ENDERECO: ''
     ports:
-      - "${ENDERECO:-0.0.0.0}:${PORT:-3000}:3000"
+      - '${ENDERECO:-0.0.0.0}:${PORT:-3000}:3000'
     volumes:
       - dados:/app/dados
 

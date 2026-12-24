@@ -1,0 +1,14 @@
+# Saída do build e do que os testes gravam.
+dist/
+dados/
+test-results/
+playwright-report/
+cobertura/
+package-lock.json
+
+# Cópias fiéis do design system: mudam lá, não aqui.
+app/estilo/alvorada.css
+app/estilo/tokens.css
+
+# Texto corrido, com quebra de linha à mão.
+*.md

@@ -33,7 +33,7 @@ jobs:
           node-version: ${{ matrix.node == 'do Docker' && steps.docker.outputs.node || matrix.node }}
           cache: npm
       - run: npm ci
-      - run: npm run checar
+      - run: npm run tipos
       - run: npm test
 
   navegador:
