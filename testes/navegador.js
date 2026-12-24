@@ -8,6 +8,12 @@ import { relogioRapido } from './apoio.js';
 /** O relógio do servidor corre mais que o da parede, para a partida caber num teste. */
 const PRESSA = 5;
 
+/**
+ * O Safari registra como erro que não conhece esta parte do viewport, e a ignora. Ela
+ * serve ao teclado do Android.
+ */
+const AVISO_DO_SAFARI = 'Viewport argument key "interactive-widget" not recognized and ignored.';
+
 const test = base.extend({
   endereco: async ({}, usar) => {
     const config = lerConfig({ PORT: '0', MODELO_IA: 'nenhum', PASTA_DADOS: 'nenhuma' });
@@ -24,7 +30,9 @@ const test = base.extend({
       pessoas.push(pessoa);
       const aba = await pessoa.newPage();
       aba.on('pageerror', (erro) => problemas.push(erro.message));
-      aba.on('console', (m) => m.type() === 'error' && problemas.push(m.text()));
+      aba.on('console', (m) => {
+        if (m.type() === 'error' && m.text() !== AVISO_DO_SAFARI) problemas.push(m.text());
+      });
       aba.on('request', (r) => {
         if (!r.url().startsWith(endereco) && !r.url().startsWith('data:')) problemas.push(r.url());
       });
