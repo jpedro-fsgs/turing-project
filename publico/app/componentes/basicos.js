@@ -68,7 +68,7 @@ export function Avatar({ quem, nome, grande }) {
 export function Marca() {
   return html`<img class="av-so-escuro" src="img/marca-escuro.svg" alt="" width="24" height="24" />
     <img class="av-so-claro" src="img/marca-claro.svg" alt="" width="24" height="24" />
-    <span>turing reverso<span class="sinal">.</span></span>`;
+    <span>turing & turning<span class="sinal">.</span></span>`;
 }
 
 /**

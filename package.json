@@ -1,8 +1,8 @@
 {
-  "name": "turing-reverso",
+  "name": "turing-and-turning",
   "version": "1.0.0",
   "private": true,
-  "description": "Teste de Turing reverso com votação: todos procuram a IA, e os humanos se passam por ela.",
+  "description": "Jogo de conversa: todos procuram a IA escondida na sala e tentam passar por ela.",
   "type": "module",
   "engines": {
     "node": ">=22.9"

@@ -225,7 +225,8 @@ dialog.av-modal::backdrop {
 }
 .inicio__marca h1 {
   font: 800 48px/48px var(--font-display);
-  letter-spacing: -0.03em;
+  /* Mais juntas, o "rn" de turning vira um "m". */
+  letter-spacing: -0.02em;
 }
 .inicio__marca p {
   color: var(--texto-2);

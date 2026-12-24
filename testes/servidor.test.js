@@ -71,10 +71,10 @@ test('o convite chega com prévia: nome da sala, endereço completo e imagem', a
     return Object.fromEntries([...achadas].map(([, nome, valor]) => [nome, valor]));
   };
   const inicio = await marcas('/');
-  assert.equal(inicio.title, 'Turing reverso');
+  assert.equal(inicio.title, 'Turing &amp; Turning');
   assert.equal(inicio.url, `http://${base}/`);
   const convite = await marcas('/?sala=bcdfg&outra=1');
-  assert.equal(convite.title, 'Entre na sala BCDFG do Turing reverso');
+  assert.equal(convite.title, 'Entre na sala BCDFG do Turing &amp; Turning');
   assert.equal(convite.url, `http://${base}/?sala=BCDFG`);
   assert.equal((await marcas('/?sala=%22%3E%3Cb%3E')).url, `http://${base}/`);
 

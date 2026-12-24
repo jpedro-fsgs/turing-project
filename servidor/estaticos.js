@@ -9,6 +9,9 @@ import { CODIGO } from '../publico/jogo/regras.js';
 import { limparCodigo } from '../publico/jogo/texto.js';
 import { enderecoDaPagina } from './endereco.js';
 
+/** O nome do jogo, como se escreve em HTML. */
+const NOME = 'Turing &amp; Turning';
+
 /** A raiz do site. O que está nela é público, e o que está fora não existe. */
 const RAIZ = fileURLToPath(new URL('../publico', import.meta.url));
 
@@ -137,6 +140,6 @@ function preencher(pagina, endereco, url) {
   const convite = sala.length === CODIGO.tamanho;
   return pagina
     .replaceAll('{{endereco}}', endereco)
-    .replaceAll('{{titulo}}', convite ? `Entre na sala ${sala} do Turing reverso` : 'Turing reverso')
+    .replaceAll('{{titulo}}', convite ? `Entre na sala ${sala} do ${NOME}` : NOME)
     .replaceAll('{{caminho}}', convite ? `/?sala=${sala}` : '/');
 }

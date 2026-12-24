@@ -121,7 +121,7 @@ export function TelaInicio({ loja, botaoTema, convite, nomeSalvo, salvarNome, so
       <header class="inicio__marca">
         <img class="av-so-escuro" src="img/marca-escuro.svg" alt="" width="56" height="56" />
         <img class="av-so-claro" src="img/marca-claro.svg" alt="" width="56" height="56" />
-        <h1 ref=${titulo} tabindex="-1">turing reverso<span class="sinal">.</span></h1>
+        <h1 ref=${titulo} tabindex="-1">turing & turning<span class="sinal">.</span></h1>
         <p>
           Todo mundo nesta conversa é gente, menos um. Descubra quem é a IA e, enquanto isso, faça os
           outros acharem que é você.

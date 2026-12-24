@@ -1,4 +1,4 @@
-# turing reverso
+# turing & turning
 
 Um jogo de conversa em que todo mundo é gente, menos um. Há dois jeitos de se dar
 bem, e os dois valem o mesmo: achar a IA escondida na sala, ou escrever de um jeito

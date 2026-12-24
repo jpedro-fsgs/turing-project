@@ -199,7 +199,7 @@ export async function subir(
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const servidor = await subir(lerConfig(process.env));
-  console.log(`Turing reverso em http://localhost:${servidor.porta}`);
+  console.log(`Turing & Turning em http://localhost:${servidor.porta}`);
   // Em desenvolvimento, cada arquivo salvo reinicia o servidor: não há por quem esperar.
   let avisos = process.argv.includes('--dev') ? 1 : 0;
   for (const sinal of /** @type {const} */ (['SIGINT', 'SIGTERM'])) {

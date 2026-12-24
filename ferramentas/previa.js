@@ -19,7 +19,7 @@ try {
   await pagina.addStyleTag({
     content: `
       .previa { display: grid; align-content: space-between; height: 630px; padding: 72px 80px; background: var(--fundo); }
-      .previa h1 { font: 800 136px/1 var(--font-display); letter-spacing: -0.045em; color: var(--texto); }
+      .previa h1 { font: 800 128px/1 var(--font-display); letter-spacing: -0.025em; color: var(--texto); }
       .previa p { margin-top: 28px; font: 500 44px/56px var(--font-sans); color: var(--texto-2); }
       .previa ul { display: flex; justify-content: space-between; }
       .previa .avatar { width: 136px; height: 136px; }
@@ -35,7 +35,7 @@ try {
     render(
       html`<div class="previa">
         <div>
-          <h1>turing reverso<span class="sinal">.</span></h1>
+          <h1>turing & turning<span class="sinal">.</span></h1>
           <p>Um deles é a IA. Descubra qual,<br />e faça acharem que é você.</p>
         </div>
         <ul>
