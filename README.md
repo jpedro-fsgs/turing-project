@@ -290,8 +290,9 @@ npm run navegador    # partidas em Chromium, Firefox e WebKit; antes, npx playwr
 npm run dev          # reinicia quando um arquivo muda
 ```
 
-A cada push, o GitHub Actions roda os três primeiros. O Dependabot abre pedidos de
-atualização das dependências.
+A cada push, o GitHub Actions roda os três primeiros com o Node da imagem Docker e
+repete os dois primeiros no Node 22. O Dependabot abre pedidos de atualização das
+dependências.
 
 `publico/estilo/alvorada.css` é cópia fiel do `components/bundle.css` do Alvorada Apps,
 e `tokens.css` sai do `tokens.json`. Os dois vieram da versão 5, de 10/12/2026. Quando
