@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <title>Turing reverso</title>
+    <meta
+      name="claude:search"
+      content="Turing reverso é um jogo de dedução em português, jogado por escrito: numa conversa com mais cinco participantes, um deles é uma IA escondida, e quem joga tenta descobrir qual e, ao mesmo tempo, passar por ela. Cada rodada tem uma pergunta, mensagens publicadas token a token e um voto secreto, e as rodadas passadas ficam à mão. Lembra Among Us, um teste de Turing ao contrário e Human or Not. Tela escura em púrpura, com bichos em pixel art."
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content" />
+    <meta
+      name="description"
+      content="Uma conversa entre gente e uma IA escondida. Descubra quem é a IA e faça os outros acharem que é você."
+    />
+    <script>
+      {
+        // O claude.ai escreve "dark", "light" ou nada na raiz. Sem nada, vale o sistema.
+        const raiz = document.documentElement;
+        const claroNoSistema = matchMedia('(prefers-color-scheme: light)');
+        let doSistema = true;
+        const vestir = (claro) => (raiz.dataset.theme = claro ? 'claro' : 'escuro');
+        const traduzir = () => {
+          const { theme } = raiz.dataset;
+          if (theme === 'claro' || theme === 'escuro') return;
+          doSistema = theme !== 'dark' && theme !== 'light';
+          vestir(doSistema ? claroNoSistema.matches : theme === 'light');
+        };
+        traduzir();
+        new MutationObserver(traduzir).observe(raiz, { attributeFilter: ['data-theme'] });
+        claroNoSistema.addEventListener('change', (e) => doSistema && vestir(e.matches));
+      }
+    </script>
+    <link rel="preload" href="fontes/geologica-400.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="fontes/funnel-display-800.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="estilo/fontes.css" />
+    <link rel="stylesheet" href="estilo/tokens.css" />
+    <link rel="stylesheet" href="estilo/alvorada.css" />
+    <link rel="stylesheet" href="estilo/jogo.css" />
+    <script type="module" src="app/demo.js"></script>
+  </head>
+  <body>
+    <div id="app" class="av">
+      <!-- O jogo troca isto quando abre. Só dá tempo de ler se ele não abrir. -->
+      <p class="demora">O jogo ainda não abriu. Recarregue a página ou atualize o navegador.</p>
+    </div>
+    <noscript>O jogo precisa de JavaScript para funcionar.</noscript>
+  </body>
+</html>
