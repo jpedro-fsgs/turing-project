@@ -139,7 +139,7 @@ export class Site {
       res.writeHead(304, cabecalhos).end();
       return;
     }
-    const aceitas = String(req.headers['accept-encoding'] ?? '').split(/[\s,;]+/);
+    const aceitas = (req.headers['accept-encoding'] ?? '').split(/[\s,;]+/);
     const compressao = [...menores.keys()].find((nome) => aceitas.includes(nome));
     const corpo = compressao ? (menores.get(compressao) as Buffer) : arquivo.corpo;
     res.writeHead(200, {

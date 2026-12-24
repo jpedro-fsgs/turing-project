@@ -34,13 +34,7 @@ export function Abas({
   };
   return (
     <>
-      <div
-        ref={lista}
-        class="av-abas abas"
-        role="tablist"
-        aria-labelledby={titulo}
-        onKeyDown={aoTeclar}
-      >
+      <div ref={lista} class="av-abas abas" role="tablist" aria-labelledby={titulo}>
         {nomes.map((nome, i) => (
           <button
             key={nome}
@@ -52,6 +46,7 @@ export function Abas({
             aria-controls={`${id}-painel`}
             tabindex={i === aberta ? 0 : -1}
             onClick={() => abrir(i)}
+            onKeyDown={aoTeclar}
           >
             {nome}
           </button>

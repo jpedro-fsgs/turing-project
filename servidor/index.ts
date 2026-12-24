@@ -79,7 +79,7 @@ export async function subir(
     ia: claude ?? { modelo: null },
     criarIA: (reserva) => claude?.criarIA(reserva) ?? reserva,
     criarElenco: () => claude?.criarElenco() ?? null,
-    registro: registro && { gravar: registro.gravar, dias: config.diasDados },
+    registro: registro && { gravar: (r) => registro.gravar(r), dias: config.diasDados },
     avisar,
   });
 
@@ -210,7 +210,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       avisos += 1;
       // O segundo aviso é de quem não quer esperar.
       const fim = avisos === 1 ? servidor.encerrar() : servidor.desligar();
-      fim.then(() => process.exit(0));
+      fim.then(
+        () => process.exit(0),
+        (erro: unknown) => {
+          console.error(erro);
+          process.exit(1);
+        },
+      );
     });
   }
 }

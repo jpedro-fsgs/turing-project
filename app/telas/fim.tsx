@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { Abas } from '../componentes/abas.tsx';
-import { Alerta, Avatar, usarFocoInicial } from '../componentes/basicos.tsx';
+import { Alerta, Avatar, useFocoInicial } from '../componentes/basicos.tsx';
 import { Copiar } from '../componentes/copiar.tsx';
 import { avaliar, contarIa, intitular, resumir } from '../desfecho.ts';
 import { contar, indice, juntarNomes } from '../texto.ts';
@@ -21,7 +21,7 @@ export function TelaFim({ loja, voltarASala }: { loja: Loja; voltarASala: () => 
   const fim = partida.fim as Fim;
   const { comando, fechando } = sala;
   const resumo = resumir(fim, comando);
-  const titulo = usarFocoInicial();
+  const titulo = useFocoInicial();
   return (
     <>
       <main class="av-app__principal">

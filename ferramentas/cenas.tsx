@@ -2,8 +2,9 @@
 import { render } from 'preact';
 import type { ComponentChildren } from 'preact';
 import { Avatar } from '../app/componentes/basicos.tsx';
+import type { Autor } from '../jogo/tipos.ts';
 
-const NA_MESA = ['raposa', 'coruja', 'polvo', 'voce', 'gato', 'sapo'];
+const NA_MESA: Autor[] = ['raposa', 'coruja', 'polvo', 'voce', 'gato', 'sapo'];
 
 function Previa() {
   return (

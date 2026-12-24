@@ -1,8 +1,10 @@
+import type { Autor } from '../jogo/tipos.ts';
+
 /**
  * Os desenhos das criaturas, em 11 por 11 pontos e uma cor só. "voce" é quem
  * olha a tela, e "ia" só aparece quando a partida acaba.
  */
-export const DESENHOS: Readonly<Record<string, readonly string[]>> = Object.freeze({
+export const DESENHOS: Readonly<Record<Autor | 'ia', readonly string[]>> = Object.freeze({
   raposa: [
     '#.........#',
     '##.......##',

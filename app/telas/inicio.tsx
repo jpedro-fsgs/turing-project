@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { LIMITE_NOME } from '../../jogo/regras.ts';
 import { limparCodigo } from '../../jogo/texto.ts';
-import { Alerta, Icone, usarFocoInicial } from '../componentes/basicos.tsx';
+import { Alerta, Icone, useFocoInicial } from '../componentes/basicos.tsx';
 import { Pontuacao } from '../componentes/regras.tsx';
 import { indice } from '../texto.ts';
 import type { Estado } from '../estado.ts';
@@ -49,7 +49,7 @@ export function TelaInicio({
   soTreino?: string;
 }) {
   const { erro, fora } = loja.jogo;
-  const titulo = usarFocoInicial(fora !== null);
+  const titulo = useFocoInicial(fora !== null);
   const [nome, setNome] = useState(nomeSalvo);
   const [codigo, setCodigo] = useState(convite);
   const [senha, setSenha] = useState('');
@@ -71,11 +71,11 @@ export function TelaInicio({
     if (erroSenha) setComSenha(true);
     if (erroNome) campoNome.current?.focus();
     if (erroCodigo) campoCodigo.current?.focus();
-  }, [erro?.vez]);
+  }, [erro, erroNome, erroCodigo, erroSenha]);
   // O campo da senha só existe depois da recusa que o pediu.
   useEffect(() => {
     if (erroSenha) campoSenha.current?.focus();
-  }, [erro?.vez, comSenha]);
+  }, [erro, erroSenha, comSenha]);
 
   const pedir = (tipo: 'criar' | 'entrar' | 'treinar') => {
     if (pedido) return;
@@ -173,6 +173,8 @@ export function TelaInicio({
                 ref={campoNome}
                 id="nome"
                 class="av-entrada"
+                // É do HTML, e o lint não conhece.
+                // oxlint-disable-next-line jsx-a11y/autocomplete-valid
                 autocomplete="nickname"
                 maxlength={LIMITE_NOME}
                 value={nome}
@@ -286,7 +288,10 @@ export function TelaInicio({
                 </p>
                 <p class="corrida corrida--figura" aria-hidden="true">
                   {EXEMPLO.saiu.map((t, i) => (
-                    <span class={`token ${i === EXEMPLO.saiu.length - 1 ? 'token--cabeca' : ''}`}>
+                    <span
+                      key={i}
+                      class={`token ${i === EXEMPLO.saiu.length - 1 ? 'token--cabeca' : ''}`}
+                    >
                       {t}
                     </span>
                   ))}

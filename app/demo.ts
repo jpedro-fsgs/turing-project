@@ -18,6 +18,7 @@ import { Loja } from './loja.ts';
 import { criarMemoria } from './memoria.ts';
 import type { Cerebro, InfoIA } from '../jogo/tipos.ts';
 import type { Perguntar } from '../jogo/cerebro-modelo.ts';
+import type { Vocabulario } from '../jogo/tokenizador.ts';
 import type { Avisos, Canal } from './loja.ts';
 
 interface Opcoes {
@@ -59,7 +60,7 @@ const VOCABULARIO = 'js-tiktoken@1.0.21/dist/ranks/o200k_base.js';
 const sorteio = sorteioSeguro();
 const ia: InfoIA = { modelo: null };
 
-let vocabulario: Promise<{ default: any }> | null = null;
+let vocabulario: Promise<{ default: Vocabulario }> | null = null;
 let falhas = 0;
 
 /**
@@ -69,9 +70,10 @@ let falhas = 0;
  */
 function buscarVocabulario() {
   const arquivo = falhas ? `${VOCABULARIO}?${falhas}` : VOCABULARIO;
-  vocabulario ??= import(`https://cdn.jsdelivr.net/npm/${arquivo}`)
-    .catch(() => import(`https://unpkg.com/${arquivo}`))
-    .catch((erro) => {
+  const baixar = (de: string): Promise<{ default: Vocabulario }> => import(`${de}/${arquivo}`);
+  vocabulario ??= baixar('https://cdn.jsdelivr.net/npm')
+    .catch(() => baixar('https://unpkg.com'))
+    .catch((erro: unknown) => {
       vocabulario = null;
       falhas += 1;
       throw erro;
@@ -183,7 +185,7 @@ function comecar(guardado: Guardado | null | undefined) {
 // apelido que a pessoa estava digitando volta.
 const hot = claude?.hot;
 hot?.snapshot(() => ({
-  nome: (document.querySelector('#nome') as HTMLInputElement | null)?.value,
+  nome: document.querySelector<HTMLInputElement>('#nome')?.value,
 }));
 if (hot?.ready) hot.ready(comecar);
 else comecar(hot?.data);

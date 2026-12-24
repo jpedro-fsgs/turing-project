@@ -6,7 +6,7 @@ import { sugerir } from '../../jogo/sugestoes.ts';
 import { inicioDaPalavra, limparRascunho, semAcento } from '../../jogo/texto.ts';
 import { contar } from '../texto.ts';
 import { Avatar, Cronometro, Icone } from './basicos.tsx';
-import type { Rascunho, VistaPartida } from '../../jogo/tipos.ts';
+import type { Identidade, Rascunho, VistaPartida } from '../../jogo/tipos.ts';
 import type { Loja } from '../loja.ts';
 
 /**
@@ -83,7 +83,7 @@ export function Escrita({ loja, partida }: { loja: Loja; partida: VistaPartida }
     if (el && el.selectionStart !== cursor) setCursor(el.selectionStart);
   };
 
-  const mencionar = (identidade: string) => {
+  const mencionar = (identidade: Identidade) => {
     if (!mencao) return;
     // Completa o que falta em vez de reescrever: o começo pode já ter saído.
     const resto = nomeDa(identidade).slice(cursor - mencao.inicio - 1);
@@ -137,6 +137,8 @@ export function Escrita({ loja, partida }: { loja: Loja; partida: VistaPartida }
         {nomes.length > 0 && (
           <ul class="av-menu mencoes" id="mencoes" role="listbox" aria-label="Quem mencionar">
             {nomes.map((n, i) => (
+              // As teclas da lista são ouvidas no campo, que não perde o foco.
+              // oxlint-disable-next-line jsx-a11y/click-events-have-key-events
               <li
                 key={n}
                 id={`mencao-${n}`}

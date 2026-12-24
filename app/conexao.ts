@@ -1,3 +1,4 @@
+import type { MensagemServidor } from '../jogo/tipos.ts';
 import type { Avisos, Canal } from './loja.ts';
 
 const INTERVALO = 20_000;
@@ -36,7 +37,7 @@ export function abrirWebSocket({ aoAbrir, aoReceber, aoFechar }: Avisos): Canal 
   ws.addEventListener('message', (e) => {
     clearTimeout(prazo);
     prazo = undefined;
-    const msg = JSON.parse(e.data);
+    const msg = JSON.parse(String(e.data)) as MensagemServidor;
     if (!acabou && msg.tipo !== 'pong') aoReceber(msg);
   });
   ws.addEventListener('close', (e) => acabar(e.code));

@@ -1,4 +1,4 @@
-import { lerComo, traduzirTrecho, verComo } from './identidades.ts';
+import { identidadeDe, lerComo, traduzirTrecho, verComo } from './identidades.ts';
 import type {
   Config,
   IdJogador,
@@ -44,8 +44,8 @@ export function lembrar(
     recebidos: r.escritores
       .map((id) => ({ autor: ver(id), votos: r.recebidos.get(id) ?? 0 }))
       .sort((a, b) => b.votos - a.votos || a.autor.localeCompare(b.autor)),
-    voto: voto === undefined ? null : voto === 'nenhuma' ? voto : ver(voto),
-    eliminado: r.eliminado && ver(r.eliminado),
+    voto: voto === undefined ? null : voto === 'nenhuma' ? voto : identidadeDe(mapa, voto),
+    eliminado: r.eliminado === null ? null : ver(r.eliminado),
   };
 }
 

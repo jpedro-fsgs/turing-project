@@ -3,7 +3,7 @@ import test from 'node:test';
 import { RelogioFalso } from '../jogo/relogio.ts';
 import { Recusa, Sala } from '../jogo/sala.ts';
 import { sorteioComSemente } from '../jogo/sorteio.ts';
-import { existe, textoDe, tokenizador } from './apoio.ts';
+import { criatura, existe, textoDe, tokenizador } from './apoio.ts';
 import type { Registro } from '../jogo/registro.ts';
 import type { CasaDaSala } from '../jogo/sala.ts';
 import type { Config, Fase, MensagemServidor } from '../jogo/tipos.ts';
@@ -358,7 +358,7 @@ test('tirar a IA da mesa não conta a ninguém que era ela', async () => {
   for (const id of m.ids) m.sala.tratar(id, { tipo: 'terminar', texto: 'texto de gente' });
   await m.fase(ana, 'votacao');
   const [ditas] = m.partidaDe(ana).falas;
-  const daIa = existe(ditas.find((f) => textoDe(f) !== 'texto de gente')).autor;
+  const daIa = criatura(existe(ditas.find((f) => textoDe(f) !== 'texto de gente')).autor);
   m.limpar(ana);
   m.sala.tratar(ana, { tipo: 'tirar', rodada: 1, quem: daIa });
   await m.relogio.avancar(0);

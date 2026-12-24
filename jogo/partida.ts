@@ -2,7 +2,14 @@ import { TEMAS } from './conteudo/temas.ts';
 import { Digitador } from './digitador.ts';
 import { medirEstilo, sortearJeito } from './estilo.ts';
 import { Fala } from './fala.ts';
-import { lerComo, nomeDa, sortearMapa, traduzirTrecho, verComo } from './identidades.ts';
+import {
+  identidadeDe,
+  lerComo,
+  nomeDa,
+  sortearMapa,
+  traduzirTrecho,
+  verComo,
+} from './identidades.ts';
 import { separarMencoes } from './mencoes.ts';
 import { lembrar, lembrarComoAgente } from './passado.ts';
 import { montarFim, totalDe } from './placar.ts';
@@ -363,8 +370,8 @@ export class Partida {
 
   #alvoDe(id: IdJogador, identidade: unknown): Alvo | null {
     if (identidade === 'nenhuma') return this.#surpresa ? 'nenhuma' : null;
-    if (typeof identidade !== 'string') return null;
-    return this.#mapaDe(id).porIdentidade.get(identidade) ?? null;
+    // Um nome inventado não está no mapa.
+    return this.#mapaDe(id).porIdentidade.get(identidade as Identidade) ?? null;
   }
 
   // ─── Fases ──────────────────────────────────────────────────────────────
@@ -745,7 +752,7 @@ export class Partida {
       .map((s) => {
         if (s.tipo === 'texto') return resposta.mensagem.slice(s.inicio, s.fim);
         const alvo = porIdentidade.get(s.identidade) as IdJogador;
-        return alvo === id ? 'eu' : `@${nomeDa(verNoMapa(this.#mapaDe(id), alvo))}`;
+        return alvo === id ? 'eu' : `@${nomeDa(identidadeDe(this.#mapaDe(id), alvo))}`;
       })
       .join('');
     return { ...resposta, mensagem };
@@ -865,7 +872,7 @@ export class Partida {
       totalFalas: this.#config.falas,
       pergunta: tema?.pergunta ?? null,
       outros: mapa.ordem.map((outro) => {
-        const identidade = verNoMapa(mapa, outro);
+        const identidade = identidadeDe(mapa, outro);
         return { identidade, nome: nomeDa(identidade) };
       }),
       falas: falas.map((fala) =>
@@ -899,7 +906,7 @@ export class Partida {
       personagens: todos
         .filter((p) => simulados.includes(p.id))
         .map((p) => {
-          const identidade = verNoMapa(this.#mapaDe(ELENCO), p.id);
+          const identidade = identidadeDe(this.#mapaDe(ELENCO), p.id);
           return {
             temperamento: 'fala pouco',
             imitacao: 0.5,
@@ -1047,7 +1054,7 @@ export class Partida {
             : this.#plateia.has(id)
               ? 'plateia'
               : 'assiste',
-      outros: mapa.ordem.map((outro) => mapa.porJogador.get(outro) as Identidade),
+      outros: mapa.ordem.map((outro) => identidadeDe(mapa, outro)),
       falas: visiveis.map((fala) =>
         [...mapa.ordem, id].flatMap((autor) => {
           const f = fala.get(autor);
@@ -1068,7 +1075,7 @@ export class Partida {
       rascunho: this.rascunhoDe(id),
       saldo: this.saldoDe(id),
       podeVotar: votantes.includes(id),
-      voto: voto === undefined ? null : voto === 'nenhuma' ? voto : verNoMapa(mapa, voto),
+      voto: voto === undefined ? null : voto === 'nenhuma' ? voto : identidadeDe(mapa, voto),
       votaram: this.#contarQuemVotou(eleitores),
       votantes: eleitores.length,
       pontos: classico && this.#participantes.has(id) ? totalDe(this.historico, id) : null,
@@ -1107,18 +1114,14 @@ export class Partida {
       // Na eliminação a IA segue na mesa, e dizer quem acertou a entregaria.
       acertou: classico && r.votos.has(id) ? (pontos?.acerto ?? 0) > 0 : null,
       pontos: classico ? pontos : null,
-      eliminado: r.eliminado && verComo(mapa, id, r.eliminado),
+      eliminado: r.eliminado === null ? null : verComo(mapa, id, r.eliminado),
       eliminadoEraIa: r.eliminado !== null && r.ias.includes(r.eliminado),
-      poupada: r.poupada && verNoMapa(mapa, r.poupada),
+      poupada: r.poupada === null ? null : identidadeDe(mapa, r.poupada),
       empate:
         !classico && !r.eliminado && !r.poupada && [...r.recebidos.values()].some((v) => v > 0),
       continuou: this.#rodada.continuaram.has(id),
     };
   }
-}
-
-function verNoMapa(mapa: MapaObservador, jogador: IdJogador) {
-  return mapa.porJogador.get(jogador) as Identidade;
 }
 
 function emMensagem(f: Fala): Mensagem {

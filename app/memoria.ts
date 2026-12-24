@@ -45,10 +45,11 @@ export function criarGuarda(
   aoMudar?: (codigo: string | null) => void,
 ): Guarda {
   // Cópia na mão, para voltar à sala mesmo com a memória do navegador bloqueada.
-  let lugar: Lugar | null = lerJson(daAba.ler('lugar'));
-  const cadeiras = (): Lugar[] => {
+  const guardado = lerJson(daAba.ler('lugar'));
+  let lugar = ehLugar(guardado) ? guardado : null;
+  const cadeiras = () => {
     const lidas = lerJson(doNavegador.ler('cadeiras'));
-    return Array.isArray(lidas) ? lidas : [];
+    return Array.isArray(lidas) ? lidas.filter(ehLugar) : [];
   };
   return {
     ler: () => lugar,
@@ -65,7 +66,14 @@ export function criarGuarda(
   };
 }
 
-function lerJson(texto: string | null) {
+/** O que está guardado pode ser de outra versão, ou ter sido mexido. */
+function ehLugar(guardado: unknown): guardado is Lugar {
+  if (guardado === null || typeof guardado !== 'object') return false;
+  const { codigo, ficha } = guardado as Partial<Lugar>;
+  return typeof codigo === 'string' && typeof ficha === 'string';
+}
+
+function lerJson(texto: string | null): unknown {
   try {
     return JSON.parse(texto ?? 'null');
   } catch {

@@ -1,5 +1,5 @@
 import { OPCOES, RITMOS } from '../../jogo/regras.ts';
-import { Alerta, Avatar, Chave, Icone, usarFocoInicial } from '../componentes/basicos.tsx';
+import { Alerta, Avatar, Chave, Icone, useFocoInicial } from '../componentes/basicos.tsx';
 import { Copiar } from '../componentes/copiar.tsx';
 import { contar } from '../texto.ts';
 import { Reinicio } from './fim.tsx';
@@ -81,7 +81,7 @@ function segundos(ritmo: 'rapido' | 'normal' | 'calmo') {
 
 export function TelaSala({ loja, soTreino }: { loja: Loja; soTreino?: string }) {
   const { erro } = loja.jogo;
-  const titulo = usarFocoInicial();
+  const titulo = useFocoInicial();
   const sala = loja.jogo.sala as VistaSala;
   const { comando, fechando } = sala;
   const quem = sala.jogadores.find((j) => j.id === sala.anfitriao);
@@ -247,7 +247,7 @@ function Ajustes({ sala, loja, soTreino }: { sala: VistaSala; loja: Loja; soTrei
                 onChange={(e) => mudar({ [chave]: opcoes[Number(e.currentTarget.value)] })}
               >
                 {nomes.map(([nome], i) => (
-                  <option value={i} selected={i === atual}>
+                  <option key={nome} value={i} selected={i === atual}>
                     {nome}
                   </option>
                 ))}

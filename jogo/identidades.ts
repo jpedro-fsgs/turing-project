@@ -1,4 +1,5 @@
 import type {
+  Autor,
   Identidade,
   IdJogador,
   MapaObservador,
@@ -11,28 +12,26 @@ import type {
  * As criaturas que emprestam nome e desenho. Uma palavra cada, para a menção
  * com @ ser rápida de escrever, e nenhuma é começo de outra.
  */
-export const CRIATURAS: readonly { chave: Identidade; nome: string }[] = Object.freeze([
-  { chave: 'raposa', nome: 'Raposa' },
-  { chave: 'coruja', nome: 'Coruja' },
-  { chave: 'sapo', nome: 'Sapo' },
-  { chave: 'morcego', nome: 'Morcego' },
-  { chave: 'caranguejo', nome: 'Caranguejo' },
-  { chave: 'polvo', nome: 'Polvo' },
-  { chave: 'coelho', nome: 'Coelho' },
-  { chave: 'touro', nome: 'Touro' },
-  { chave: 'gato', nome: 'Gato' },
-  { chave: 'borboleta', nome: 'Borboleta' },
-  { chave: 'aranha', nome: 'Aranha' },
-  { chave: 'tartaruga', nome: 'Tartaruga' },
-  { chave: 'arraia', nome: 'Arraia' },
-  { chave: 'macaco', nome: 'Macaco' },
-]);
+const NOMES: Readonly<Record<Identidade, string>> = Object.freeze({
+  raposa: 'Raposa',
+  coruja: 'Coruja',
+  sapo: 'Sapo',
+  morcego: 'Morcego',
+  caranguejo: 'Caranguejo',
+  polvo: 'Polvo',
+  coelho: 'Coelho',
+  touro: 'Touro',
+  gato: 'Gato',
+  borboleta: 'Borboleta',
+  aranha: 'Aranha',
+  tartaruga: 'Tartaruga',
+  arraia: 'Arraia',
+  macaco: 'Macaco',
+});
 
-const NOMES = new Map(CRIATURAS.map((c) => [c.chave, c.nome]));
+export const CRIATURAS = Object.freeze(Object.keys(NOMES) as Identidade[]);
 
-export function nomeDa(chave: Identidade | 'voce') {
-  return chave === 'voce' ? 'Você' : (NOMES.get(chave) ?? chave);
-}
+export const nomeDa = (autor: Autor) => (autor === 'voce' ? 'Você' : NOMES[autor]);
 
 /**
  * Sorteia, para um observador e uma rodada, quem aparece como quem. Dois
@@ -52,22 +51,22 @@ export function sortearMapa(
   const porJogador = new Map<IdJogador, Identidade>();
   const porIdentidade = new Map<Identidade, IdJogador>();
   outros.forEach((id, i) => {
-    porJogador.set(id, criaturas[i].chave);
-    porIdentidade.set(criaturas[i].chave, id);
+    porJogador.set(id, criaturas[i]);
+    porIdentidade.set(criaturas[i], id);
   });
   return { porJogador, porIdentidade, ordem: sorteio.embaralhar(outros) };
 }
 
-/** Como o observador chama um jogador nesta rodada. */
-export function verComo(
-  mapa: MapaObservador,
-  observador: IdJogador,
-  jogador: IdJogador,
-): Identidade | 'voce' {
-  if (jogador === observador) return 'voce';
+/** Que criatura outro jogador é para o observador deste mapa. */
+export function identidadeDe(mapa: MapaObservador, jogador: IdJogador) {
   const identidade = mapa.porJogador.get(jogador);
   if (!identidade) throw new Error('Jogador fora do mapa deste observador');
   return identidade;
+}
+
+/** Como o observador chama um jogador nesta rodada, ele mesmo incluído. */
+export function verComo(mapa: MapaObservador, observador: IdJogador, jogador: IdJogador): Autor {
+  return jogador === observador ? 'voce' : identidadeDe(mapa, jogador);
 }
 
 export function traduzirTrecho(

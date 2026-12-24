@@ -15,8 +15,12 @@ function dentroDoPrazo({ relogio, aoFalhar }: Casa) {
     tentar: (pedido: Pedido) => Promise<T>,
     desistir: () => T | Promise<T>,
   ) {
+    // O AbortSignal.any() faria isto, mas falta em navegador de antes de 2024.
     const controle = new AbortController();
-    const sinal = AbortSignal.any([pedido.sinal, controle.signal]);
+    const { signal: sinal } = controle;
+    const repassar = () => controle.abort(pedido.sinal.reason);
+    if (pedido.sinal.aborted) repassar();
+    pedido.sinal.addEventListener('abort', repassar);
     const cancelar = relogio.depois(pedido.prazo, () =>
       controle.abort(new Error(`Sem resposta em ${pedido.prazo} ms`)),
     );
@@ -28,6 +32,7 @@ function dentroDoPrazo({ relogio, aoFalhar }: Casa) {
       return desistir();
     } finally {
       cancelar();
+      pedido.sinal.removeEventListener('abort', repassar);
     }
   };
 }

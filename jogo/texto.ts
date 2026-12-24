@@ -15,6 +15,7 @@ function cortar(texto: string, limite: number) {
  * fazem parte de muitos emojis.
  */
 const INVISIVEIS =
+  // oxlint-disable-next-line no-control-regex
   /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b\u200c\u200e\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb\u{e0000}-\u{e007f}]/gu;
 
 /** Metade de um emoji cortado. O toWellFormed() faria isto, mas falta em navegador de antes de 2023. */

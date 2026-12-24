@@ -291,6 +291,7 @@ site e o servidor em `dist/`.
 npm run dev          # refaz o site e reinicia o servidor quando um arquivo muda
 npm test             # PARTIDAS=500 npm test joga uma bateria maior
 npm run tipos        # confere os tipos
+npm run lint         # confere o código e a formatação
 npm run navegador    # partidas em Chromium, Firefox e WebKit; antes, npx playwright install
 npm run formatar     # arruma o código
 ```

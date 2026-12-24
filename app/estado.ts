@@ -132,7 +132,9 @@ export function aplicar(estado: Estado, msg: MensagemServidor, agora: number): E
     case 'fora':
       return { ...ESTADO_INICIAL, fora: msg.motivo };
 
-    default:
+    // Quem trata destas é a loja e a conexão.
+    case 'ficha':
+    case 'pong':
       return estado;
   }
 }

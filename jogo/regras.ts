@@ -117,14 +117,12 @@ export const OPCOES = Object.freeze({
  * escolha mais recente.
  */
 export function aplicarConfig(atual: Config, mudanca: unknown): Config {
-  const nova: any = { ...atual };
   const pedido = (mudanca && typeof mudanca === 'object' ? mudanca : {}) as Record<string, unknown>;
-  for (const [chave, valores] of Object.entries(OPCOES)) {
-    if (!Object.hasOwn(pedido, chave)) continue;
-    if ((valores as readonly unknown[]).includes(pedido[chave])) {
-      nova[chave] = pedido[chave];
-    }
-  }
+  const aceitas = Object.entries(OPCOES)
+    .filter(([chave]) => Object.hasOwn(pedido, chave))
+    .filter(([chave, valores]) => (valores as readonly unknown[]).includes(pedido[chave]))
+    .map(([chave]) => [chave, pedido[chave]]);
+  const nova: Config = { ...atual, ...(Object.fromEntries(aceitas) as Partial<Config>) };
   // Eliminação precisa saber quantas IAs procurar; surpresa esconde justamente isso.
   if (nova.modo === 'eliminacao' && nova.ias === 'surpresa') {
     if (pedido.ias === 'surpresa') nova.modo = 'classico';

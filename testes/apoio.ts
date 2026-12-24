@@ -5,8 +5,11 @@ import { medirEstilo } from '../jogo/estilo.ts';
 import { CONFIG_PADRAO } from '../jogo/regras.ts';
 import { criarTokenizador } from '../jogo/tokenizador.ts';
 import type {
+  Autor,
   Cerebro,
   Contexto,
+  Escolha,
+  Identidade,
   Jeito,
   MensagemCliente,
   MensagemServidor,
@@ -15,6 +18,12 @@ import type {
   RodadaLembrada,
   TrechoVisto,
 } from '../jogo/tipos.ts';
+
+/** A criatura por trás de um autor que não é quem olha. */
+export function criatura(autor: Autor): Identidade {
+  assert.ok(autor !== 'voce');
+  return autor;
+}
 
 /** Carregar o vocabulário leva quase um segundo, então os testes dividem um só. */
 export const tokenizador = criarTokenizador(o200k);
@@ -34,7 +43,7 @@ export function cerebroFixo({
 }: {
   mensagem?: string;
   incompleta?: boolean;
-  voto?: string;
+  voto?: Escolha;
   plano?: string;
 } = {}): Cerebro & { contextos: Contexto[] } {
   const contextos: Contexto[] = [];
@@ -123,6 +132,21 @@ export const relogioRapido = (vezes: number): Relogio => ({
   },
 });
 
+/** O que o /saude responde. Fora o `ok`, só vem a quem dá a senha. */
+interface Saude {
+  ok: boolean;
+  salas: number;
+  partidas: number;
+  pessoas: number;
+  conexoes: number;
+  ia: { modelo: string | null; chamadas: number; falhas: number };
+}
+
+export async function pedirSaude(porta: number, authorization = '') {
+  const resposta = await fetch(`http://127.0.0.1:${porta}/saude`, { headers: { authorization } });
+  return (await resposta.json()) as Saude;
+}
+
 export type DoTipo<T extends MensagemServidor['tipo']> = Extract<MensagemServidor, { tipo: T }>;
 
 /**
@@ -143,7 +167,7 @@ export async function ligar(
     for (const conferir of espera) conferir();
   };
   ws.on('message', (dados) => {
-    recebidas.push(JSON.parse(String(dados)));
+    recebidas.push(JSON.parse((dados as Buffer).toString()) as MensagemServidor);
     conferirTodas();
   });
   ws.on('close', (codigo) => {

@@ -31,7 +31,7 @@ test('os tokens são os mesmos do js-tiktoken', () => {
 
 test('texto sorteado também bate com o js-tiktoken', () => {
   const s = sorteioComSemente(7);
-  const letras = [...'aeiouãçéíõsrmtnlpd  ,.!?@#0123 ABCÀÉ👍🏽🫠kq-/\'"'];
+  const letras = Array.from('aeiouãçéíõsrmtnlpd  ,.!?@#0123 ABCÀÉ👍🏽🫠kq-/\'"');
   for (let i = 0; i < 400; i++) {
     const frase = Array.from({ length: s.inteiro(1, 60) }, () => s.escolher(letras)).join('');
     assert.deepEqual(tokenizador.codificar(frase), referencia.encode(frase, [], []), frase);

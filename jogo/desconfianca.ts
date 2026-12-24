@@ -87,7 +87,7 @@ const distancia = (a: Tracos, b: Tracos) =>
 
 /** De 0 a 1, quanto cada um parece ser IA para quem segue este critério. */
 export function desconfiar(ctx: Contexto, criterio: Criterio): Map<Identidade, number> {
-  const textosDe = (quem: string) =>
+  const textosDe = (quem: Identidade) =>
     ctx.falas
       .flat()
       .filter((f) => f.quem === quem)

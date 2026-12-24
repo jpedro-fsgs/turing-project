@@ -3,7 +3,7 @@ import test from 'node:test';
 import { ABERTURAS, EMENDAS, PALAVRAS } from '../jogo/conteudo/lexico.ts';
 import { REPLICAS } from '../jogo/conteudo/replicas.ts';
 import { PAPO_LIVRE, TEMAS } from '../jogo/conteudo/temas.ts';
-import { CRIATURAS } from '../jogo/identidades.ts';
+import { CRIATURAS, nomeDa } from '../jogo/identidades.ts';
 import { LIMITE_TEXTO, MAX_HUMANOS, OPCOES } from '../jogo/regras.ts';
 import { limparRascunho, semAcento } from '../jogo/texto.ts';
 
@@ -69,7 +69,7 @@ test('o vocabulário do autocomplete não se repete', () => {
 });
 
 test('nenhum nome de criatura é começo de outro', () => {
-  const nomes = CRIATURAS.map((c) => semAcento(c.nome));
+  const nomes = CRIATURAS.map((c) => semAcento(nomeDa(c)));
   for (const a of nomes) {
     for (const b of nomes) assert.ok(a === b || !b.startsWith(a), `${a} ${b}`);
   }

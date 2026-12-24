@@ -23,13 +23,17 @@ const CONHECIDAS = new Set(
   ).match(/\p{L}{5,}/gu),
 );
 
+/** As palavras em que cabe um erro, e onde estão. Uma menção é achada inteira e fica de fora. */
+const compridas = (texto: string) =>
+  [...texto.matchAll(/@?\p{L}+/gu)].filter(([p]) => p.length >= 5 && !p.startsWith('@'));
+
 /**
  * Diz se uma mensagem tem letra trocada de lugar ou repetida. Letra que faltou
  * fica de fora: "comia" e "comida" são duas palavras certas. É melhor deixar
  * passar um erro do que ver um onde não há.
  */
 export function temErro(texto: string, conhecidas: ReadonlySet<string> = CONHECIDAS) {
-  for (const palavra of semAcento(texto).match(/(?<![@\p{L}])\p{L}{5,}/gu) ?? []) {
+  for (const [palavra] of compridas(semAcento(texto))) {
     if (conhecidas.has(palavra)) continue;
     for (let i = 0; i < palavra.length - 1; i++) {
       const [a, b] = [palavra[i], palavra[i + 1]];
@@ -46,7 +50,7 @@ export function temErro(texto: string, conhecidas: ReadonlySet<string> = CONHECI
  * intactas: um "@Copruja" não chegaria a ninguém.
  */
 export function errarTecla(texto: string, sorteio: Sorteio) {
-  const palavras = [...texto.matchAll(/(?<![@\p{L}])\p{L}{5,}/gu)];
+  const palavras = compridas(texto);
   if (palavras.length === 0) return texto;
   const alvo = sorteio.escolher(palavras);
   const palavra = alvo[0];

@@ -3,13 +3,14 @@ import test from 'node:test';
 import { Fala } from '../jogo/fala.ts';
 import { achatar } from '../jogo/texto.ts';
 import { textoDoTrecho, tokenizador } from './apoio.ts';
+import type { Identidade } from '../jogo/tipos.ts';
 
 const mapa = {
-  porJogador: new Map([
+  porJogador: new Map<string, Identidade>([
     ['p2', 'raposa'],
     ['p3', 'coruja'],
   ]),
-  porIdentidade: new Map([
+  porIdentidade: new Map<Identidade, string>([
     ['raposa', 'p2'],
     ['coruja', 'p3'],
   ]),
@@ -49,7 +50,7 @@ test('quem escreve mais rápido que o stream não é alcançado', () => {
   const f = nova();
   const texto = 'uma frase que vai crescendo enquanto o stream corre atrás dela sem parar';
   const palavras = texto.split(' ');
-  f.escrever(palavras.slice(0, 4).join(' ') + ' ');
+  f.escrever(`${palavras.slice(0, 4).join(' ')} `);
   f.correr();
   for (let i = 5; i <= palavras.length; i++) {
     f.passo();
@@ -79,7 +80,7 @@ test('o que já saiu não pode ser mudado', () => {
   assert.ok(saiu.length > 0);
   assert.equal(f.escrever('outra coisa'), false);
   assert.equal(f.texto, 'primeira segunda terceira quarta');
-  assert.equal(f.escrever(saiu + ' trocada quinta'), true);
+  assert.equal(f.escrever(`${saiu} trocada quinta`), true);
 });
 
 test('editar depois de terminar volta para a corrida', () => {

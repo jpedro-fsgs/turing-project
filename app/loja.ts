@@ -277,6 +277,6 @@ export class Loja {
   }
 
   #avisar() {
-    for (const ouvinte of [...this.#ouvintes]) ouvinte();
+    for (const ouvinte of Array.from(this.#ouvintes)) ouvinte();
   }
 }

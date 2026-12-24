@@ -3,6 +3,7 @@ import test from 'node:test';
 import { filtrarIdentidades, mencaoEmAndamento } from '../jogo/mencoes.ts';
 import { aplicarSugestao, sugerir } from '../jogo/sugestoes.ts';
 import { limparRascunho } from '../jogo/texto.ts';
+import type { Identidade } from '../jogo/tipos.ts';
 
 test('a lista de nomes abre no @ e fecha quando a menção acaba', () => {
   const abre = (texto: string, cursor = texto.length) => mencaoEmAndamento(texto, cursor);
@@ -15,7 +16,7 @@ test('a lista de nomes abre no @ e fecha quando a menção acaba', () => {
 });
 
 test('a busca ignora acento e maiúscula, e respeita a ordem da mesa', () => {
-  const mesa = ['coruja', 'touro', 'coelho', 'aranha'];
+  const mesa: Identidade[] = ['coruja', 'touro', 'coelho', 'aranha'];
   assert.deepEqual(filtrarIdentidades('co', mesa), ['coruja', 'coelho']);
   assert.deepEqual(filtrarIdentidades('', mesa), mesa);
   assert.deepEqual(filtrarIdentidades('x', mesa), []);

@@ -66,7 +66,7 @@ export class Salas {
   }
 
   fecharTodas() {
-    for (const sala of [...this.#salas.values()]) sala.fechar('reinicio');
+    for (const sala of this.#salas.values()) sala.fechar('reinicio');
   }
 
   /** @param endereco de onde vem, ou null se não dá para saber */
@@ -86,7 +86,7 @@ export class Salas {
       }
       creditos -= 1;
 
-      const msg = lerMensagem(String(dados));
+      const msg = lerMensagem((dados as Buffer).toString());
       if (!msg) {
         ws.close(1007, 'mensagem ilegível');
         return;
@@ -115,7 +115,7 @@ export class Salas {
           return;
         }
         // Defeito nosso: derruba só esta conexão, e não as outras salas.
-        this.#o.avisar(`Erro ao tratar "${msg.tipo}": ${(erro as Error).stack}`);
+        this.#o.avisar(`Erro ao tratar "${String(msg.tipo)}": ${detalhar(erro)}`);
         ws.close(1011, 'erro no servidor');
       }
     });
@@ -225,8 +225,7 @@ export class Salas {
       criarElenco,
       registro,
       fechando: () => this.#fechando,
-      aoFalhar: (erro) =>
-        avisar(`Defeito na sala ${codigo}: ${erro instanceof Error ? erro.stack : erro}`),
+      aoFalhar: (erro) => avisar(`Defeito na sala ${codigo}: ${detalhar(erro)}`),
       enviar: (id, msg) => {
         const ws = this.#conexoes.get(id);
         if (!ws) return;
@@ -250,10 +249,15 @@ function mandar(ws: WebSocket, msg: MensagemServidor) {
   else ws.send(JSON.stringify(msg));
 }
 
+/** Para o log: um defeito nosso interessa com o caminho até ele. */
+const detalhar = (erro: unknown) =>
+  erro instanceof Error ? (erro.stack ?? erro.message) : String(erro);
+
 function lerMensagem(texto: string): MensagemCrua | null {
   try {
-    const msg = JSON.parse(texto);
-    return msg && typeof msg === 'object' && !Array.isArray(msg) ? msg : null;
+    const msg: unknown = JSON.parse(texto);
+    const serve = msg !== null && typeof msg === 'object' && !Array.isArray(msg);
+    return serve ? (msg as MensagemCrua) : null;
   } catch {
     return null;
   }

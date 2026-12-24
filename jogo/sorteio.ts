@@ -59,5 +59,5 @@ export function sorteioComSemente(semente: number) {
 
 /** Um código para ler em voz alta: sem vogais, para não formar palavra. */
 export function sortearCodigo(sorteio: Sorteio, simbolos: string, tamanho: number) {
-  return Array.from({ length: tamanho }, () => sorteio.escolher([...simbolos])).join('');
+  return Array.from({ length: tamanho }, () => sorteio.escolher(Array.from(simbolos))).join('');
 }

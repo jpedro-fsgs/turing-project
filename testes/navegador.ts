@@ -23,6 +23,8 @@ interface Casa {
 }
 
 const test = base.extend<Casa>({
+  // O Playwright lê daqui o que a fixture pede, e esta não pede nada.
+  // oxlint-disable-next-line no-empty-pattern
   endereco: async ({}, usar) => {
     const config = lerConfig({ PORT: '0', MODELO_IA: 'nenhum', PASTA_DADOS: 'nenhuma' });
     const servidor = await subir(config, { avisar: () => {}, relogio: relogioRapido(PRESSA) });

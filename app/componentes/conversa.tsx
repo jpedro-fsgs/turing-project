@@ -3,7 +3,7 @@ import { nomeDa } from '../../jogo/identidades.ts';
 import { Avatar } from './basicos.tsx';
 import { Corpo, lerMensagem } from './mensagem.tsx';
 import { BotaoModerar } from './moderar.tsx';
-import type { Identidade, VistaPartida } from '../../jogo/tipos.ts';
+import type { Autor, VistaPartida } from '../../jogo/tipos.ts';
 
 /**
  * As mensagens da rodada, fala por fala.
@@ -14,13 +14,14 @@ export function Conversa({
   moderar,
 }: {
   partida: VistaPartida;
-  moderar?: (quem: Identidade | 'voce') => void;
+  moderar?: (quem: Autor) => void;
 }) {
   const { falas, fase, outros, papel } = partida;
+  const escrevendo = fase === 'escrita';
   const ultima = useRef<HTMLElement>(null);
   useEffect(() => {
     ultima.current?.scrollIntoView({ block: 'start' });
-  }, [falas.length, fase === 'escrita']);
+  }, [falas.length, escrevendo]);
 
   if (falas.length === 0) {
     return (
@@ -71,34 +72,37 @@ export function Conversa({
           </ul>
         </section>
       ))}
-      <Locucao partida={partida} />
+      <Locucao falas={falas} />
     </div>
   );
 }
+
+/** Quantas mensagens lidas continuam na página. */
+const LIDAS = 20;
 
 /**
  * Lê cada mensagem no leitor de tela quando ela termina. Anunciar token a token
  * seria só barulho.
  */
-function Locucao({ partida }: { partida: VistaPartida }) {
+function Locucao({ falas }: Pick<VistaPartida, 'falas'>) {
   const lidas = useRef(new Set<string>());
-  const [ditas, setDitas] = useState<string[]>([]);
-  const fala = partida.falas.length;
-  const atual = partida.falas.at(-1) ?? [];
-  const prontas = atual.filter((m) => m.estado !== 'correndo');
+  // A chave é da mensagem, e não da posição: sem isso, a lista que perde o começo
+  // seria lida de novo inteira.
+  const [ditas, setDitas] = useState<{ chave: string; texto: string }[]>([]);
   useEffect(() => {
-    const novas = prontas.filter((m) => !lidas.current.has(`${fala}.${m.autor}`));
-    if (novas.length === 0) return;
-    for (const m of novas) lidas.current.add(`${fala}.${m.autor}`);
-    const textos = novas
-      .filter((m) => m.autor !== 'voce')
-      .map((m) => `${nomeDa(m.autor)}: ${lerMensagem(m)}`);
-    setDitas((antes) => [...antes.slice(-20), ...textos]);
-  }, [fala, prontas.length]);
+    const novas = (falas.at(-1) ?? []).flatMap((m) => {
+      const chave = `${falas.length}.${m.autor}`;
+      if (m.estado === 'correndo' || lidas.current.has(chave)) return [];
+      lidas.current.add(chave);
+      if (m.autor === 'voce') return [];
+      return { chave, texto: `${nomeDa(m.autor)}: ${lerMensagem(m)}` };
+    });
+    if (novas.length > 0) setDitas((antes) => [...antes, ...novas].slice(-LIDAS));
+  }, [falas]);
   return (
     <div class="escondido" role="log" aria-label="Mensagens terminadas">
-      {ditas.map((d, i) => (
-        <p key={`${i}${d}`}>{d}</p>
+      {ditas.map(({ chave, texto }) => (
+        <p key={chave}>{texto}</p>
       ))}
     </div>
   );

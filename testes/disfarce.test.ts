@@ -6,13 +6,14 @@ import { TEMAS } from '../jogo/conteudo/temas.ts';
 import { CRITERIOS, desconfiar } from '../jogo/desconfianca.ts';
 import { errarTecla, temErro } from '../jogo/erros.ts';
 import { descreverJeito, humanizar, medirEstilo, sortearJeito } from '../jogo/estilo.ts';
+import { CRIATURAS } from '../jogo/identidades.ts';
 import { Partida } from '../jogo/partida.ts';
 import { sortearPersonagens } from '../jogo/personagens.ts';
 import { CONFIG_PADRAO } from '../jogo/regras.ts';
 import { RelogioFalso } from '../jogo/relogio.ts';
 import { sorteioComSemente } from '../jogo/sorteio.ts';
 import { JEITO, cerebroFixo, contexto, existe, humano, lembrada, tokenizador } from './apoio.ts';
-import type { Contexto, Criterio, Jeito, RodadaLembrada } from '../jogo/tipos.ts';
+import type { Contexto, Criterio, Identidade, Jeito, RodadaLembrada } from '../jogo/tipos.ts';
 
 /** Rodadas inteiras em que as pessoas escrevem o que `escrever` mandar, ou se calam. */
 async function silenciosDaIa(escrever: (vez: number) => boolean, partidas = 60) {
@@ -95,8 +96,8 @@ test('o jeito da IA sai do jeito da sala', () => {
       Array.from({ length: 200 }, () => sortearJeito(m, s)[chave]).filter(Boolean).length / 200
     );
   };
-  const relaxada = Array(20).fill('sei la mano, nao vi');
-  const formal = Array(20).fill('Não vi esse filme ainda.');
+  const relaxada = Array.from({ length: 20 }, () => 'sei la mano, nao vi');
+  const formal = Array.from({ length: 20 }, () => 'Não vi esse filme ainda.');
   assert.ok(contar(relaxada, 'minuscula') > 0.8 && contar(formal, 'minuscula') < 0.25);
   assert.ok(contar(relaxada, 'ponto') < 0.15 && contar(formal, 'ponto') > 0.75);
   assert.ok(contar(relaxada, 'semAcento') > 0.7 && contar(formal, 'semAcento') < 0.1);
@@ -137,13 +138,18 @@ test('errar a tecla mexe numa palavra só, e nunca num nome', () => {
 });
 
 /** Uma votação em que cada nome escreveu o que se pediu. */
-const votacao = (textos: Record<string, string>, anteriores: RodadaLembrada[] = []) =>
-  contexto({
-    outros: Object.keys(textos).map((identidade) => ({ identidade, nome: identidade })),
-    falas: [Object.entries(textos).map(([quem, texto]) => ({ quem, texto }))],
+const votacao = (
+  textos: Partial<Record<Identidade, string>>,
+  anteriores: RodadaLembrada[] = [],
+) => {
+  const quem = Object.keys(textos) as Identidade[];
+  return contexto({
+    outros: quem.map((identidade) => ({ identidade, nome: identidade })),
+    falas: [quem.map((q) => ({ quem: q, texto: textos[q] ?? '' }))],
     anteriores,
   });
-const notaDe = (quem: string, ctx: Contexto, criterio: Criterio) =>
+};
+const notaDe = (quem: Identidade, ctx: Contexto, criterio: Criterio) =>
   existe(desconfiar(ctx, criterio).get(quem));
 const maisSuspeito = (ctx: Contexto, criterio: Criterio) =>
   [...desconfiar(ctx, criterio)].sort((a, b) => b[1] - a[1])[0][0];
@@ -189,8 +195,8 @@ test('quem copia o jeito que a IA revelou passa a ser o suspeito, para todo tipo
     ias: ['voce'],
     falas: [
       [
-        ...daIa.map((texto) => ({ quem: 'voce', texto })),
-        ...deGente.map((texto, i) => ({ quem: `x${i}`, texto })),
+        ...daIa.map((texto) => ({ quem: 'voce' as const, texto })),
+        ...deGente.map((texto, i) => ({ quem: CRIATURAS[i], texto })),
       ],
     ],
   });

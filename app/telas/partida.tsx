@@ -7,7 +7,7 @@ import { Escrita } from '../componentes/escrita.tsx';
 import { Moderar } from '../componentes/moderar.tsx';
 import { Passadas } from '../componentes/passadas.tsx';
 import { contar, indice } from '../texto.ts';
-import type { Identidade, Revelacao, VistaPartida } from '../../jogo/tipos.ts';
+import type { Autor, Escolha, Revelacao, VistaPartida } from '../../jogo/tipos.ts';
 import type { Loja } from '../loja.ts';
 
 export function TelaPartida({ loja }: { loja: Loja }) {
@@ -15,11 +15,9 @@ export function TelaPartida({ loja }: { loja: Loja }) {
   const { fase, rodada, pergunta, revelacao } = partida;
   const [escolha, setEscolha] = useState(partida.voto);
   /** De quem são as mensagens abertas para apagar. O nome só vale na rodada em que foi visto. */
-  const [moderando, setModerando] = useState<{ rodada: number; quem: Identidade | 'voce' } | null>(
-    null,
-  );
+  const [moderando, setModerando] = useState<{ rodada: number; quem: Autor } | null>(null);
   const moderar = loja.jogo.sala?.modera
-    ? (quem: Identidade | 'voce') => setModerando({ rodada, quem })
+    ? (quem: Autor) => setModerando({ rodada, quem })
     : undefined;
   const titulo = useRef<HTMLHeadingElement>(null);
 
@@ -136,7 +134,7 @@ function Painel({
 }: {
   loja: Loja;
   partida: VistaPartida;
-  escolha: string | null;
+  escolha: Escolha | null;
 }) {
   const { fase, papel, revelacao } = partida;
   if (papel !== 'plateia') {
@@ -173,10 +171,10 @@ function Voto({
 }: {
   loja: Loja;
   partida: VistaPartida;
-  escolha: string | null;
+  escolha: Escolha | null;
 }) {
   const { voto, podeVotar, votaram, votantes, fimEm } = partida;
-  const nome = (v: string) => (v === 'nenhuma' ? 'nenhuma IA' : nomeDa(v));
+  const nome = (v: Escolha) => (v === 'nenhuma' ? 'nenhuma IA' : nomeDa(v));
   const trocando = voto !== null && escolha !== null && escolha !== voto;
   const texto = !podeVotar
     ? 'Você chegou depois do começo e vota na próxima rodada'

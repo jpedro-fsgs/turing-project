@@ -1,4 +1,4 @@
-// Monta em dist/ tudo o que vai para produção: npm run construir
+// Monta em dist/ tudo o que vai para produção: npm run build
 //
 //   dist/site/         o que o navegador baixa
 //   dist/servidor.js   o servidor
@@ -102,10 +102,13 @@ async function ligarPagina(html: string, pasta: string, metafile: Metafile, mini
       if (kind === 'import-statement') antes.push(path.replace(/^.*?(?=ativos\/)/, ''));
     }
   }
-  let pronta = html.replace(/(href|src)="([^"{:]+)"/g, (inteiro, atributo, caminho) => {
-    const pronto = prontos.get(join(pasta, caminho).replaceAll('\\', '/'));
-    return pronto ? `${atributo}="${pronto}"` : inteiro;
-  });
+  let pronta = html.replace(
+    /(href|src)="([^"{:]+)"/g,
+    (inteiro, atributo: string, caminho: string) => {
+      const pronto = prontos.get(join(pasta, caminho).replaceAll('\\', '/'));
+      return pronto ? `${atributo}="${pronto}"` : inteiro;
+    },
+  );
   for (const [marca, caminho] of pronta.matchAll(/<script src="([^"]+)"><\/script>/g)) {
     const { outputFiles } = await build({
       ...NO_NAVEGADOR,

@@ -108,16 +108,16 @@ export function descreverJeito(j: Jeito) {
   ].join(', ');
 }
 
-const ABREVIACOES: readonly [RegExp, string][] = [
-  [/(?<!\p{L})você(?!\p{L})/giu, 'vc'],
-  [/(?<!\p{L})vocês(?!\p{L})/giu, 'vcs'],
-  [/(?<!\p{L})também(?!\p{L})/giu, 'tb'],
-  [/(?<!\p{L})porque(?!\p{L})/giu, 'pq'],
-  [/(?<!\p{L})muito(?!\p{L})/giu, 'mto'],
-  [/(?<!\p{L})está(?!\p{L})/giu, 'tá'],
-  [/(?<!\p{L})estou(?!\p{L})/giu, 'tô'],
-  [/(?<!\p{L})para(?!\p{L})/giu, 'pra'],
-];
+const ABREVIACOES: ReadonlyMap<string, string> = new Map([
+  ['você', 'vc'],
+  ['vocês', 'vcs'],
+  ['também', 'tb'],
+  ['porque', 'pq'],
+  ['muito', 'mto'],
+  ['está', 'tá'],
+  ['estou', 'tô'],
+  ['para', 'pra'],
+]);
 
 /**
  * Passa um texto para o jeito de quem escreve. O mesmo jeito dá sempre as mesmas
@@ -131,7 +131,9 @@ export function humanizar(texto: string, jeito: Jeito, sorteio: Sorteio) {
   if (!jeito.ponto) saida = saida.replace(/([^.])\.$/, '$1');
   // Ninguém põe ponto depois da risada.
   else if (/[\p{L}\p{N}]$/u.test(saida) && !/(k{2,}|rs+|(ha){2,})$/iu.test(saida)) saida += '.';
-  if (jeito.girias) for (const [padrao, curta] of ABREVIACOES) saida = saida.replace(padrao, curta);
+  if (jeito.girias) {
+    saida = saida.replace(/\p{L}+/gu, (p) => ABREVIACOES.get(p.toLowerCase()) ?? p);
+  }
   if (jeito.semAcento) {
     saida = foraDasMencoes(saida, (trecho) => trecho.normalize('NFD').replace(/\p{M}/gu, ''));
   }

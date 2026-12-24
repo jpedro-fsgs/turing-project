@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
+import { text as lerCorpo } from 'node:stream/consumers';
 import test, { after, before, beforeEach } from 'node:test';
 import Anthropic from '@anthropic-ai/sdk';
 import {
@@ -27,10 +28,11 @@ import {
   existe,
   lembrada,
   ligar,
+  pedirSaude,
   relogioRapido,
   textoDe,
 } from './apoio.ts';
-import type { IncomingHttpHeaders, Server } from 'node:http';
+import type { IncomingHttpHeaders, IncomingMessage, Server, ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { Perguntar } from '../jogo/cerebro-modelo.ts';
 import type { Contexto, ContextoDoElenco, Fase, RodadaLembrada, Sorteio } from '../jogo/tipos.ts';
@@ -61,11 +63,14 @@ let responder: { mensagem: (pedido: Chegou) => Resposta | null; modelo?: Respost
 let pedidos: Chegou[];
 
 before(async () => {
-  api = createServer(async (req, res) => {
-    let corpo = '';
-    for await (const parte of req) corpo += parte;
+  const atender = async (req: IncomingMessage, res: ServerResponse) => {
+    const corpo = await lerCorpo(req);
     const url = String(req.url);
-    const pedido = { url, cabecalhos: req.headers, corpo: corpo && JSON.parse(corpo) };
+    const pedido = {
+      url,
+      cabecalhos: req.headers,
+      corpo: JSON.parse(corpo || '{}') as Chegou['corpo'],
+    };
     pedidos.push(pedido);
     if (url.startsWith('/v1/models/')) {
       const [codigo, dados] = responder.modelo ?? [200, { id: 'claude-opus-5-6', type: 'model' }];
@@ -76,6 +81,9 @@ before(async () => {
     if (!resposta) return;
     const [codigo, dados] = resposta;
     res.writeHead(codigo, { 'content-type': 'application/json' }).end(JSON.stringify(dados));
+  };
+  api = createServer((req, res) => {
+    atender(req, res).catch((erro: unknown) => res.destroy(erro as Error));
   });
   await new Promise<void>((ok) => void api.listen(0, '127.0.0.1', ok));
   baseURL = `http://127.0.0.1:${(api.address() as AddressInfo).port}`;
@@ -556,12 +564,7 @@ test('no servidor: a IA e os simulados falam pelo Claude, e uma chave recusada v
     c.ws.close();
     return { modelo: sala.ia.modelo, ditas: falas[0].map(textoDe) };
   };
-  const saude = async () =>
-    (
-      await fetch(`http://127.0.0.1:${servidor.porta}/saude`, {
-        headers: { authorization: 'Bearer segredo' },
-      })
-    ).json();
+  const saude = () => pedirSaude(servidor.porta, 'Bearer segredo');
   try {
     responder.mensagem = (p) => [200, dizer(noFormato(p, 'abacaxi'))];
     const boa = await jogar();

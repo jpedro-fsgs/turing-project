@@ -37,7 +37,7 @@ function App({ loja, convite, memoria, tema: temaInicial, soTreino }: Casa) {
     redesenhar();
     return largar;
   }, [loja]);
-  usarAlturaVisivel();
+  useAlturaVisivel();
 
   const trocarTema = () => {
     const novo = tema === 'escuro' ? 'claro' : 'escuro';
@@ -127,7 +127,7 @@ function OutraAba({ loja }: { loja: Loja }) {
  * No celular o teclado cobre a página sem mudar a altura dela. Esta conta deixa
  * o app do tamanho do que se vê, com o campo de escrita logo acima do teclado.
  */
-function usarAlturaVisivel() {
+function useAlturaVisivel() {
   useEffect(() => {
     const visor = window.visualViewport;
     if (!visor) return;

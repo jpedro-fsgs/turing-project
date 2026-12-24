@@ -61,8 +61,8 @@ export async function criarRegistro({
 
 /** Os arquivos das partidas gravadas, da mais antiga para a mais nova. */
 async function listar(pasta: string) {
-  const nomes = await readdir(pastaDasPartidas(pasta)).catch((erro) => {
-    if (erro.code === 'ENOENT') return [];
+  const nomes = await readdir(pastaDasPartidas(pasta)).catch((erro: NodeJS.ErrnoException) => {
+    if (erro.code === 'ENOENT') return [] as string[];
     throw erro;
   });
   return nomes.sort().flatMap((nome) => {
@@ -92,7 +92,7 @@ export async function apagarPartida(pasta: string, numero: string) {
 export async function juntarPartidas(pasta: string, destino: string): Promise<number> {
   const registros: Registro[] = [];
   for (const { arquivo, inteira } of await listar(pasta)) {
-    if (inteira) registros.push(JSON.parse(await readFile(arquivo, 'utf8')));
+    if (inteira) registros.push(JSON.parse(await readFile(arquivo, 'utf8')) as Registro);
   }
   const linhas = (itens: unknown[]) => itens.map((item) => `${JSON.stringify(item)}\n`).join('');
   await mkdir(destino, { recursive: true });

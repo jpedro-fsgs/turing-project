@@ -5,8 +5,28 @@
 
 export type IdJogador = string;
 
-/** Chave de uma criatura ("raposa"). É o que um observador vê no lugar de um jogador. */
-export type Identidade = string;
+/** Chave de uma criatura. É o que um observador vê no lugar de um jogador. */
+export type Identidade =
+  | 'raposa'
+  | 'coruja'
+  | 'sapo'
+  | 'morcego'
+  | 'caranguejo'
+  | 'polvo'
+  | 'coelho'
+  | 'touro'
+  | 'gato'
+  | 'borboleta'
+  | 'aranha'
+  | 'tartaruga'
+  | 'arraia'
+  | 'macaco';
+
+/** Quem escreveu, para um observador: uma criatura, ou ele mesmo. */
+export type Autor = Identidade | 'voce';
+
+/** Em quem um observador vota: uma criatura, ou ninguém. */
+export type Escolha = Identidade | 'nenhuma';
 
 export type TipoParticipante = 'humano' | 'simulado' | 'ia';
 
@@ -84,7 +104,7 @@ export interface Tokenizador {
 export type Trecho = { texto: string } | { mencao: IdJogador };
 
 /** O mesmo trecho traduzido para um observador ("voce" quando a menção é a ele). */
-export type TrechoVisto = { texto: string } | { mencao: Identidade | 'voce' };
+export type TrechoVisto = { texto: string } | { mencao: Autor };
 
 export interface MapaObservador {
   porJogador: Map<IdJogador, Identidade>;
@@ -93,6 +113,8 @@ export interface MapaObservador {
   ordem: IdJogador[];
 }
 
+/** Para o compilador é só texto. O segundo nome conta o que mais pode vir. */
+// oxlint-disable-next-line typescript/no-redundant-type-constituents
 export type Alvo = IdJogador | 'nenhuma';
 
 export interface Medidas {
@@ -121,7 +143,7 @@ export interface Jeito {
 }
 
 export interface FalaContada {
-  quem: string;
+  quem: Autor;
   texto: string;
   /** Só para quem escreve pelos simulados: qual deles falou. */
   personagem?: number;
@@ -181,8 +203,8 @@ export interface RespostaTexto {
 }
 
 export interface RespostaVoto {
-  /** Identidade no mapa do agente, ou "nenhuma". */
-  voto: Identidade | 'nenhuma';
+  /** Com os nomes do mapa do agente. */
+  voto: Escolha;
 }
 
 export interface Cerebro {
@@ -234,11 +256,10 @@ export type MotivoFim = 'rodadas' | 'ia-fora' | 'ia-venceu' | 'poucos' | 'encerr
 /** Um passo do stream de um autor: um trecho novo, ou o fim da mensagem. */
 export type Publicacao = { autor: IdJogador; trecho: Trecho } | { autor: IdJogador; fim: true };
 
-export type PublicacaoVista =
-  { autor: Identidade | 'voce'; trecho: TrechoVisto } | { autor: Identidade | 'voce'; fim: true };
+export type PublicacaoVista = { autor: Autor; trecho: TrechoVisto } | { autor: Autor; fim: true };
 
 export interface MensagemVista {
-  autor: Identidade | 'voce';
+  autor: Autor;
   trechos: TrechoVisto[];
   estado: 'correndo' | 'encerrada' | 'silencio' | 'removida';
 }
@@ -252,12 +273,12 @@ export interface RodadaPassada {
   pergunta: string | null;
   falas: MensagemVista[][];
   /** Quem o jogo contou que era IA. Na eliminação, só a que foi achada. */
-  ias: (Identidade | 'voce')[];
+  ias: Autor[];
   /** Falso se ainda havia IA que o jogo não contou quem era. */
   todasReveladas: boolean;
-  recebidos: { autor: Identidade | 'voce'; votos: number }[];
-  voto: Identidade | 'nenhuma' | null;
-  eliminado: Identidade | 'voce' | null;
+  recebidos: { autor: Autor; votos: number }[];
+  voto: Escolha | null;
+  eliminado: Autor | null;
 }
 
 export interface Rascunho {
@@ -273,11 +294,11 @@ export interface Rascunho {
 export interface Revelacao {
   modo: 'classico' | 'eliminacao';
   /** Quem era IA nesta rodada. Na eliminação fica de fora. */
-  ias: (Identidade | 'voce')[] | null;
-  recebidos: { autor: Identidade | 'voce'; votos: number }[];
+  ias: Autor[] | null;
+  recebidos: { autor: Autor; votos: number }[];
   acertou: boolean | null;
   pontos: PontosRodada | null;
-  eliminado: Identidade | 'voce' | null;
+  eliminado: Autor | null;
   eliminadoEraIa: boolean;
   /** A IA que a sala achou e que ficou por ter vida extra. */
   poupada: Identidade | null;
@@ -391,7 +412,7 @@ export interface VistaPartida {
   rascunho: Rascunho | null;
   saldo: number;
   podeVotar: boolean;
-  voto: Identidade | 'nenhuma' | null;
+  voto: Escolha | null;
   votaram: number;
   votantes: number;
   pontos: number | null;
@@ -449,12 +470,12 @@ export type MensagemCliente =
   | { tipo: 'sair' }
   | { tipo: 'rascunho' | 'terminar'; texto: string }
   | { tipo: 'sugestao'; texto: string; palavra: string }
-  | { tipo: 'votar'; em: Identidade | 'nenhuma' }
+  | { tipo: 'votar'; em: Escolha }
   | { tipo: 'continuar' }
   /** Daqui para baixo, só quem comanda a sala. */
   | { tipo: 'trancar'; trancada: boolean }
   | { tipo: 'encerrar' }
-  | { tipo: 'apagar'; quem: Identidade | 'voce'; rodada: number; fala: number }
+  | { tipo: 'apagar'; quem: Autor; rodada: number; fala: number }
   | { tipo: 'tirar'; quem: Identidade; rodada: number }
   | { tipo: 'config'; config: Partial<Config> }
   | { tipo: 'adicionar-simulado' }

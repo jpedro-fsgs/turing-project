@@ -10,11 +10,11 @@ const VELOCIDADE = Object.freeze({ min: 3.8, max: 6.5, limite: 9 });
  * pessoa, e o stream persegue a IA como persegue todo mundo.
  */
 export class Digitador {
-  #o;
+  readonly #o;
   #escrito = 0;
-  #velocidade;
+  readonly #velocidade;
   /** Onde para, quando a ideia é deixar incompleta. */
-  #parada;
+  readonly #parada;
   #cancelar: (() => void) | null = null;
   #acabou = false;
 

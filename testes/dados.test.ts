@@ -53,7 +53,7 @@ test('cada partida é um arquivo, que só quem roda o servidor lê', async () =>
     (await readFile(join(destino, nome), 'utf8'))
       .trim()
       .split('\n')
-      .map((l): Record<string, unknown> => JSON.parse(l));
+      .map((l) => JSON.parse(l) as Record<string, unknown>);
   assert.deepEqual(
     (await linhas('mensagens.jsonl')).map((m) => m.texto),
     ['a\nb', 'ç', 'oi'],

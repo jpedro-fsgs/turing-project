@@ -4,7 +4,7 @@ import { Partida } from '../jogo/partida.ts';
 import { CONFIG_PADRAO, TEMPOS, tempoEscrita } from '../jogo/regras.ts';
 import { RelogioFalso } from '../jogo/relogio.ts';
 import { sorteioComSemente } from '../jogo/sorteio.ts';
-import { cerebroFixo, existe, humano, simulado, textoDe, tokenizador } from './apoio.ts';
+import { cerebroFixo, criatura, existe, humano, simulado, textoDe, tokenizador } from './apoio.ts';
 import type {
   Cerebro,
   Config,
@@ -146,7 +146,7 @@ test('com alguém ainda escrevendo, o blefe sai cortado no meio de uma palavra',
     const m = montar({ semente, cerebro: cerebroFixo({ mensagem, incompleta: true }) });
     m.partida.iniciar();
     await fase(m, 'votacao');
-    const [dela] = m.partida.vistaDe('a').falas[0].filter((f) => f.trechos.length > 0);
+    const dela = m.partida.vistaDe('a').falas[0].find((f) => f.trechos.length > 0);
     // De vez em quando ela se cala, como qualquer pessoa.
     if (!dela) continue;
     faladas += 1;
@@ -316,7 +316,7 @@ test('surpresa: os lugares não mudam, e o banco vota', async () => {
     m.partida.parar();
     assert.equal(m.relogio.pendentes, 0);
   }
-  assert.deepEqual([...quantas].sort(), [0, 1, 2]);
+  assert.deepEqual(quantas, new Set([0, 1, 2]));
 });
 
 test('surpresa: a demora da rodada é a mesma com ou sem IA', async () => {
@@ -357,8 +357,8 @@ test('surpresa: a demora da rodada é a mesma com ou sem IA', async () => {
   }
   assert.equal(demoras.size, 3);
   assert.deepEqual(
-    [...demoras.values()].map((d) => [...d]),
-    Array(3).fill([`${TEMPOS.minimoEscrita} ${TEMPOS.minimoVotacao}`]),
+    new Set([...demoras.values()].flatMap((d) => [...d])),
+    new Set([`${TEMPOS.minimoEscrita} ${TEMPOS.minimoVotacao}`]),
   );
 });
 
@@ -480,7 +480,7 @@ test('eliminação: a IA vence quando sobra tanto humano quanto IA', async () =>
   const cerebro: Cerebro = {
     ...cerebroFixo(),
     votar: async (ctx) => ({
-      voto: existe(ctx.falas[0].find((f) => f.texto === `mensagem de ${alvo}`)).quem,
+      voto: criatura(existe(ctx.falas[0].find((f) => f.texto === `mensagem de ${alvo}`)).quem),
     }),
   };
   const m = montar({ cerebro, config: { modo: 'eliminacao', rodadas: 7 } });
@@ -693,7 +693,7 @@ test('tirar cala do mesmo jeito uma pessoa e a IA, até o fim da rodada', async 
     if (alvo === 'b') m.partida.terminar('b', 'segunda de b');
     await m.relogio.avancar(2_000);
     const texto = alvo === 'b' ? 'mensagem de b' : 'mensagem da IA';
-    const nome = autorDe(m, 'a', texto);
+    const nome = criatura(autorDe(m, 'a', texto));
     m.partida.tirar(existe(m.partida.quemE('a', nome, 1)));
     if (alvo === 'b') m.partida.definirPresenca('b', false);
     const restam = ['a', 'c', 'd'].concat(alvo === 'b' ? [] : ['b']);

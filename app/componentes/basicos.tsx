@@ -39,7 +39,7 @@ export function Icone({ nome }: { nome: keyof typeof ICONES }) {
   );
 }
 
-const CAMINHOS = new Map(
+const CAMINHOS: ReadonlyMap<string, string> = new Map(
   Object.entries(DESENHOS).map(([nome, linhas]) => [
     nome,
     linhas
@@ -54,7 +54,15 @@ const CAMINHOS = new Map(
  * O rosto de alguém. Quem está atrás de uma criatura aparece com o desenho
  * dela; quem tem nome de verdade aparece com a inicial.
  */
-export function Avatar({ quem, nome, grande }: { quem?: string; nome?: string; grande?: boolean }) {
+export function Avatar({
+  quem,
+  nome = '?',
+  grande,
+}: {
+  quem?: keyof typeof DESENHOS;
+  nome?: string;
+  grande?: boolean;
+}) {
   const d = quem && CAMINHOS.get(quem);
   const classe = `avatar${quem === 'voce' ? ' avatar--voce' : ''}${grande ? ' avatar--g' : ''}`;
   return (
@@ -64,7 +72,7 @@ export function Avatar({ quem, nome, grande }: { quem?: string; nome?: string; g
           <path d={d} />
         </svg>
       ) : (
-        [...(nome ?? '?')][0].toUpperCase()
+        Array.from(nome)[0].toUpperCase()
       )}
     </span>
   );
@@ -112,19 +120,20 @@ interface Prazo {
 
 /** O horizonte: a linha carmesim que encolhe com o tempo que resta. */
 export function Horizonte({ inicio, fim, deslocamento }: Prazo) {
-  // Calculado uma vez por prazo. Mudar o atraso no meio faria a linha saltar.
   const estilo = useMemo(
     () => ({
       animationDuration: `${fim - inicio}ms`,
       animationDelay: `${inicio - (Date.now() - deslocamento)}ms`,
     }),
+    // Calculado uma vez por prazo: mudar o atraso no meio faria a linha saltar.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
     [inicio, fim],
   );
   return <span class="horizonte" key={fim} style={estilo} aria-hidden="true" />;
 }
 
 /** Segundos que faltam para um prazo. */
-function usarSegundos({ fim, deslocamento }: Omit<Prazo, 'inicio'>) {
+function useSegundos({ fim, deslocamento }: Omit<Prazo, 'inicio'>) {
   const [agora, setAgora] = useState(() => Date.now());
   useEffect(() => {
     setAgora(Date.now());
@@ -135,7 +144,7 @@ function usarSegundos({ fim, deslocamento }: Omit<Prazo, 'inicio'>) {
 }
 
 export function Cronometro(props: Omit<Prazo, 'inicio'>) {
-  const resta = usarSegundos(props);
+  const resta = useSegundos(props);
   return (
     <span class="cronometro" role="timer">
       {Math.floor(resta / 60)}:{String(resta % 60).padStart(2, '0')}
@@ -226,6 +235,8 @@ export function Chave({
       <input
         type="checkbox"
         class="av-switch"
+        // O checkbox já diz se está ligado.
+        // oxlint-disable-next-line jsx-a11y/role-has-required-aria-props
         role="switch"
         checked={ligada}
         onChange={(e) => aoMudar(e.currentTarget.checked)}
@@ -254,11 +265,13 @@ export function Toast({ texto }: { texto: string }) {
  * ela sumiu, e sem isso o leitor de tela recomeçaria do topo da página.
  * @param vale falso quando a página acabou de carregar
  */
-export function usarFocoInicial(vale = true) {
+export function useFocoInicial(vale = true) {
   const titulo = useRef<HTMLHeadingElement>(null);
+  // Vale o que era quando a tela abriu.
+  const [levar] = useState(vale);
   useEffect(() => {
-    if (vale && !document.querySelector('dialog[open]'))
+    if (levar && !document.querySelector('dialog[open]'))
       titulo.current?.focus({ preventScroll: true });
-  }, []);
+  }, [levar]);
   return titulo;
 }

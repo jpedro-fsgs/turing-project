@@ -178,13 +178,7 @@ test('o elenco escreve por todos os simulados numa chamada, e cada menção cheg
   assert.deepEqual([um.origem, dois.origem], ['elenco', 'elenco']);
   // Na segunda rodada ele sabe quais mensagens eram de quais personagens.
   const lembradas = pedidos[1].anteriores[0].falas[0];
-  assert.deepEqual(
-    lembradas
-      .map((f) => f.personagem)
-      .filter(Boolean)
-      .sort(),
-    [1, 2],
-  );
+  assert.deepEqual(new Set(lembradas.map((f) => f.personagem).filter(Boolean)), new Set([1, 2]));
   assert.match(pedirElenco(pedidos[1]).agora, /Os seus personagens:\n1\. /);
 });
 

@@ -25,7 +25,7 @@
 
 import type { Pedaco, Tokenizador } from './tipos.ts';
 
-interface Vocabulario {
+export interface Vocabulario {
   pat_str: string;
   bpe_ranks: string;
 }

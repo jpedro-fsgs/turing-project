@@ -5,7 +5,7 @@ import test, { after, before } from 'node:test';
 import { brotliDecompressSync, gunzipSync } from 'node:zlib';
 import { lerConfig } from '../servidor/config.ts';
 import { subir } from '../servidor/index.ts';
-import { existe, ligar as ligarEm, relogioRapido } from './apoio.ts';
+import { existe, ligar as ligarEm, pedirSaude, relogioRapido } from './apoio.ts';
 import type { IncomingHttpHeaders, OutgoingHttpHeaders } from 'node:http';
 import type { MensagemCliente, VistaPartida } from '../jogo/tipos.ts';
 import type { DoTipo, Ligacao } from './apoio.ts';
@@ -60,7 +60,7 @@ test('texto vai comprimido para quem aceita, e igual ao original', async () => {
     new Promise<{ cabecalhos: IncomingHttpHeaders; corpo: Buffer }>((ok, erro) => {
       request(`http://${base}/${caminho}`, { headers }, (res) => {
         const partes: Buffer[] = [];
-        res.on('data', (d) => partes.push(d));
+        res.on('data', (d: Buffer) => partes.push(d));
         res.on('end', () => ok({ cabecalhos: res.headers, corpo: Buffer.concat(partes) }));
       })
         .on('error', erro)
@@ -155,7 +155,7 @@ test('nada fora da pasta pública é servido', async () => {
         linha.end(`GET ${caminho} HTTP/1.1\r\nHost: ${base}\r\nConnection: close\r\n\r\n`),
       );
       let resposta = '';
-      linha.on('data', (d) => (resposta += d));
+      linha.setEncoding('utf8').on('data', (d: string) => (resposta += d));
       linha.on('end', () => ok(resposta.slice(9, 12))).on('error', erro);
     });
   for (const fuga of ['/../servidor.js', '/ativos/../../servidor.js', '/../../package.json']) {
@@ -165,15 +165,12 @@ test('nada fora da pasta pública é servido', async () => {
 });
 
 test('/saude diz que está de pé, e os números só a quem tem a senha', async () => {
-  const saude = async (authorization?: string) =>
-    (
-      await fetch(`http://${base}/saude`, { headers: authorization ? { authorization } : {} })
-    ).json();
+  const saude = (authorization?: string) => pedirSaude(servidor.porta, authorization);
   assert.deepEqual(await saude(), { ok: true });
   assert.deepEqual(await saude('Bearer errada'), { ok: true });
   const numeros = await saude('Bearer segredo');
   assert.equal(numeros.ia.modelo, null);
-  for (const chave of ['salas', 'partidas', 'pessoas', 'conexoes']) {
+  for (const chave of ['salas', 'partidas', 'pessoas', 'conexoes'] as const) {
     assert.equal(typeof numeros[chave], 'number', chave);
   }
 });

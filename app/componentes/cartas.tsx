@@ -4,10 +4,10 @@ import { contar } from '../texto.ts';
 import { Avatar } from './basicos.tsx';
 import { Corpo } from './mensagem.tsx';
 import { BotaoModerar } from './moderar.tsx';
-import type { Identidade, Revelacao, VistaPartida } from '../../jogo/tipos.ts';
+import type { Autor, Escolha, Revelacao, VistaPartida } from '../../jogo/tipos.ts';
 
 /** Tudo o que alguém disse na rodada. */
-function Dito({ partida, autor }: { partida: VistaPartida; autor: string }) {
+function Dito({ partida, autor }: { partida: VistaPartida; autor: Autor }) {
   const mensagens = partida.falas.flatMap((fala) => fala.filter((m) => m.autor === autor));
   return (
     <span class="carta__dito">
@@ -31,15 +31,15 @@ export function CartasDeVoto({
   moderar,
 }: {
   partida: VistaPartida;
-  escolha: string | null;
-  escolher: (em: string) => void;
+  escolha: Escolha | null;
+  escolher: (em: Escolha) => void;
   /** Só para quem comanda a sala. */
-  moderar?: (quem: Identidade | 'voce') => void;
+  moderar?: (quem: Autor) => void;
 }) {
   const { podeVotar, outros, config } = partida;
   const Mesa = podeVotar ? 'fieldset' : 'div';
   const Carta = podeVotar ? 'label' : 'div';
-  const carta = (n: string, nome: ComponentChildren, corpo: ComponentChildren) => (
+  const carta = (n: Escolha, nome: ComponentChildren, corpo: ComponentChildren) => (
     <Carta
       class={`av-card av-card--compacto carta ${escolha === n ? 'av-selecionado carta--marcada' : ''}`}
     >
@@ -99,7 +99,7 @@ export function CartasViradas({
   partida: VistaPartida;
   revelacao: Revelacao;
   /** Só para quem comanda a sala. */
-  moderar?: (quem: Identidade | 'voce') => void;
+  moderar?: (quem: Autor) => void;
 }) {
   const votos = new Map(revelacao.recebidos.map((r) => [r.autor, r.votos]));
   const ordem = [...partida.outros, ...(votos.has('voce') ? ['voce' as const] : [])];

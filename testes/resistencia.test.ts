@@ -10,6 +10,7 @@ import { existe, tokenizador } from './apoio.ts';
 import type { Estado } from '../app/estado.ts';
 import type { Registro } from '../jogo/registro.ts';
 import type {
+  Config,
   Fim,
   MensagemCrua,
   MensagemServidor,
@@ -68,7 +69,7 @@ function configSorteada(s: Sorteio) {
     chave,
     s.escolher<unknown>(valores),
   ]);
-  return { ...Object.fromEntries(sorteada), rodadas: 3 };
+  return { ...(Object.fromEntries(sorteada) as Partial<Config>), rodadas: 3 };
 }
 
 async function jogar(semente: number) {
@@ -226,7 +227,7 @@ async function jogar(semente: number) {
 
   const inicio = relogio.agora();
   while (sala.jogando) {
-    for (const tela of [...telas.values()]) if (s.chance(0.7)) agir(tela);
+    for (const tela of Array.from(telas.values())) if (s.chance(0.7)) agir(tela);
     if (telas.size < 10 && s.chance(0.004)) {
       try {
         chegar();
@@ -235,7 +236,7 @@ async function jogar(semente: number) {
       }
     }
     await relogio.avancar(s.inteiro(200, 900));
-    if (defeito) throw defeito;
+    assert.ifError(defeito);
     assert.ok(relogio.agora() - inicio < 60 * 60_000, 'a partida não acaba');
   }
   await relogio.avancar(0);
@@ -264,7 +265,7 @@ async function jogar(semente: number) {
   return fins;
 }
 
-test(`${PARTIDAS} partidas com gente imprevisível, sem vazar e sem travar`, async () => {
+test(`${PARTIDAS} partidas com gente imprevisível, sem vazar e sem travar`, async (t) => {
   const motivos: Partial<Record<MotivoFim, number>> = {};
   let blefes = 0;
   let cortes = 0;
@@ -288,7 +289,5 @@ test(`${PARTIDAS} partidas com gente imprevisível, sem vazar e sem travar`, asy
   }
   assert.ok(cortes > 0 && blefes > 0 && mensagens > cortes);
   assert.ok(existe(motivos.rodadas) > 0 && removidas > 0 && plateia > 0);
-  if (process.env.PARTIDAS) {
-    console.log({ motivos, mensagens, cortes, blefes, removidas, plateia });
-  }
+  t.diagnostic(JSON.stringify({ motivos, mensagens, cortes, blefes, removidas, plateia }));
 });

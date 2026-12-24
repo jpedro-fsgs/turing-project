@@ -1,7 +1,7 @@
 import { descreverEstilo, descreverJeito } from './estilo.ts';
 import { nomeDa } from './identidades.ts';
 import { limparRascunho } from './texto.ts';
-import type { Contexto, ContextoDoElenco, FalaContada, RodadaLembrada } from './tipos.ts';
+import type { Autor, Contexto, ContextoDoElenco, FalaContada, RodadaLembrada } from './tipos.ts';
 
 /**
  * O que se diz a um modelo de linguagem para ele jogar. Fica no núcleo porque
@@ -137,7 +137,7 @@ const juntarNomes = (nomes: readonly string[]) =>
 
 /** Uma rodada que já acabou. O texto é sempre o mesmo para a mesma rodada. */
 function contarPassada(r: RodadaLembrada) {
-  const nomes = (quem: string[]) =>
+  const nomes = (quem: readonly Autor[]) =>
     juntarNomes(quem.map((q) => (q === 'voce' ? 'você' : nomeDa(q))));
   const partes = [
     `Rodada ${r.numero}, que já acabou. Os nomes abaixo só valiam nela.`,
@@ -260,7 +260,11 @@ export function arrumarMensagem(bruta: unknown, ctx: Pick<Contexto, 'outros'>) {
   for (const { nome } of ctx.outros) {
     // Nome da lista com maiúscula no meio da frase é menção sem o @. No começo
     // da frase, ou em minúscula, pode ser o bicho mesmo.
-    texto = texto.replace(new RegExp(`(?<=[\\p{L},] )(?<!@)${nome}(?!\\p{L})`, 'gu'), `@${nome}`);
+    texto = texto.replace(
+      new RegExp(`${nome}(?!\\p{L})`, 'gu'),
+      (achado: string, em: number, inteiro: string) =>
+        /[\p{L},] $/u.test(inteiro.slice(0, em)) ? `@${achado}` : achado,
+    );
   }
   return limparRascunho(texto);
 }

@@ -54,7 +54,7 @@ export function Copiar({
   }
   return (
     <>
-      <button type="button" class="av-btn av-btn--secundaria" onClick={copiar}>
+      <button type="button" class="av-btn av-btn--secundaria" onClick={() => void copiar()}>
         <Icone nome="copiar" />
         {botao}
       </button>

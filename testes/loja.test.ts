@@ -11,7 +11,7 @@ import { Salas } from '../servidor/salas.ts';
 import { existe, tokenizador } from './apoio.ts';
 import type { WebSocket } from 'ws';
 import type { Avisos, Canal, Loja as TipoDaLoja } from '../app/loja.ts';
-import type { Cerebro, MensagemCliente, Relogio } from '../jogo/tipos.ts';
+import type { Cerebro, MensagemCliente, MensagemServidor, Relogio } from '../jogo/tipos.ts';
 
 const casa = (relogio: Relogio, semente = 5) => ({
   relogio,
@@ -35,7 +35,7 @@ class Ponta extends EventEmitter {
   }
 
   send(texto: string) {
-    queueMicrotask(() => this.#avisos.aoReceber(JSON.parse(texto)));
+    queueMicrotask(() => this.#avisos.aoReceber(JSON.parse(texto) as MensagemServidor));
   }
 
   close(codigo: number) {
@@ -102,7 +102,7 @@ function montar() {
     maximo: 5,
     limites: new Limites({ salasPorEndereco: 0, relogio }),
     senha: null,
-    avisar: assert.fail,
+    avisar: (aviso) => assert.fail(aviso),
   });
   const pessoa = (guarda = criarGuarda(bloqueada, bloqueada)) => {
     const rede = new Rede(salas);

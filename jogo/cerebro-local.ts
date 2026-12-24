@@ -117,7 +117,8 @@ function comAlvo(frase: string, { quem, texto }: Pick<FalaContada, 'quem' | 'tex
  * costuma ser a mais marcante.
  */
 export function trechoDe(texto: string) {
-  const palavras = texto.match(/(?<![@\p{L}])\p{L}[\p{L}-]*/gu) ?? [];
+  const achadas = texto.match(/@\p{L}+|\p{L}[\p{L}-]*/gu) ?? [];
+  const palavras = achadas.filter((p) => !p.startsWith('@'));
   if (palavras.length < 4) return null;
   const maior = palavras.reduce((i, p, j) => (p.length > palavras[i].length ? j : i), 0);
   const inicio = Math.max(0, Math.min(maior - 1, palavras.length - 3));
