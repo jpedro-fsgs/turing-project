@@ -63,11 +63,13 @@ test('cada partida é um arquivo, que só quem roda o servidor lê', async () =>
 
   const destino = join(raiz, 'juntas');
   assert.equal(await juntarPartidas(pasta, destino), 2);
-  const copia = join(raiz, 'juntas-pela-linha-de-comando');
-  const { codigo, saida } = await dadosProntos(pasta, 'juntar', copia);
-  assert.equal(codigo, 0);
-  assert.match(saida, /^2 partidas copiadas para .*juntas-pela-linha-de-comando\.\n/);
-  assert.deepEqual(await readdir(copia), ['mensagens.jsonl', 'partidas.jsonl']);
+  for (const [i, comando] of [dados, dadosProntos].entries()) {
+    const copia = join(raiz, `juntas-pelo-comando-${i}`);
+    const { codigo, saida } = await comando(pasta, 'juntar', copia);
+    assert.equal(codigo, 0);
+    assert.match(saida, /^2 partidas copiadas para .*juntas-pelo-comando-\d\.\n/);
+    assert.deepEqual(await readdir(copia), ['mensagens.jsonl', 'partidas.jsonl']);
+  }
 
   const linhas = async (nome: string) =>
     (await readFile(join(destino, nome), 'utf8'))
