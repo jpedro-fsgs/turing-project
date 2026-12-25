@@ -56,10 +56,13 @@ function voltarAoCodigo({ codigo, mapa, rodou }: Arquivo) {
       const achado = mapa.findEntry(numero, coluna);
       // Só interessa onde cada pedaço do mapa começa.
       if (!('originalSource' in achado) || achado.generatedColumn === anterior) continue;
+      // O que o esbuild acrescentou por conta própria não vem de arquivo nenhum.
+      if (!achado.originalSource) continue;
       anterior = achado.generatedColumn;
       // O caminho no mapa parte da pasta em que o esbuild montou o arquivo.
       const fonte = relative(RAIZ, resolve('/ativos', achado.originalSource));
-      if (!/^(app|jogo)\//.test(fonte)) continue;
+      // O núcleo tem a cobertura dele, em `npm run cobertura`.
+      if (!fonte.startsWith('app/')) continue;
       const conta = contas.get(fonte) ?? { total: 0, rodaram: 0, faltam: new Set<number>() };
       contas.set(fonte, conta);
       conta.total += 1;

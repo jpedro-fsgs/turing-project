@@ -1,5 +1,7 @@
-// O aparelho em que se mede: um celular de entrada, numa rede ruim. A lentidão é
-// contada a partir do computador que roda a medida, então os limites têm folga.
+// O aparelho em que se mede: um celular de entrada, numa rede ruim. É sempre o mesmo, num
+// computador rápido ou num lento.
+import { connect, createServer } from 'node:net';
+import type { AddressInfo } from 'node:net';
 import type { CDPSession, Page } from 'playwright/test';
 
 export const CELULAR = Object.freeze({
@@ -9,8 +11,21 @@ export const CELULAR = Object.freeze({
   hasTouch: true,
 });
 
-/** Quantas vezes o processador do celular é mais lento. */
-const LENTIDAO = 6;
+/** Quanto o processador do celular demora em `fazerConta`, em ms. */
+const CONTA_NO_CELULAR = 550;
+
+/** Um pouco do que toda página faz: textos, listas e objetos. Devolve quantos ms levou. */
+function fazerConta() {
+  const inicio = performance.now();
+  const vistos = new Map<string, number>();
+  for (let i = 0; i < 1_500_000; i++) {
+    const chave = `palavra ${i % 5_000}`;
+    vistos.set(chave, (vistos.get(chave) ?? 0) + chave.length);
+  }
+  const ordem = Array.from(vistos, ([texto, vezes]) => ({ texto, vezes }));
+  ordem.sort((a, b) => a.vezes - b.vezes || a.texto.localeCompare(b.texto));
+  return performance.now() - inicio;
+}
 
 /** 4G ruim: 150 ms de ida e volta e 1,6 Mbps, como no Lighthouse. */
 const REDE_RUIM = Object.freeze({
@@ -21,10 +36,43 @@ const REDE_RUIM = Object.freeze({
 });
 
 export async function deixarLento(cdp: CDPSession, { rede = false } = {}) {
-  await cdp.send('Emulation.setCPUThrottlingRate', { rate: LENTIDAO });
+  const tempos: number[] = [];
+  for (let i = 0; i < 5; i++) {
+    const expression = `(${fazerConta.toString()})()`;
+    const { result } = await cdp.send('Runtime.evaluate', { expression });
+    tempos.push(result.value as number);
+  }
+  // A mais rápida é a que nada atrapalhou.
+  const rate = Math.max(1, CONTA_NO_CELULAR / Math.min(...tempos));
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate });
   if (!rede) return;
   await cdp.send('Network.enable');
   await cdp.send('Network.emulateNetworkConditions', REDE_RUIM);
+}
+
+/**
+ * Outro endereço para o mesmo servidor, que conta o que ele manda. A página não serve
+ * para isso: ela não vê o que o service worker baixa, e conta como baixado o que não foi.
+ */
+export async function contarRede(porta: number) {
+  let kb = 0;
+  const cano = createServer((navegador) => {
+    const servidor = connect(porta, 'localhost');
+    servidor.on('data', (dados) => (kb += dados.length / 1000));
+    navegador.on('error', () => servidor.destroy()).pipe(servidor);
+    servidor.on('error', () => navegador.destroy()).pipe(navegador);
+  });
+  await new Promise<void>((pronto) => cano.listen(0, 'localhost', pronto));
+  return {
+    endereco: `http://localhost:${(cano.address() as AddressInfo).port}/`,
+    /** Quantos KB vieram desde a última vez. */
+    ler() {
+      const vieram = kb;
+      kb = 0;
+      return vieram;
+    },
+    fechar: () => cano.close(),
+  };
 }
 
 /** Começa a contar quanto do tempo a página ocupa o processador. O que devolve diz a conta, em %. */
