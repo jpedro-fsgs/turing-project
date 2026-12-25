@@ -212,7 +212,7 @@ test('o apelido e o tema ficam para a próxima visita', async ({ mesa }) => {
   await expect(raiz).toHaveAttribute('data-theme', 'escuro');
 });
 
-test('com a memória do navegador bloqueada, o jogo só esquece', async ({ mesa }) => {
+test('com a memória do navegador bloqueada, o jogo só esquece ao fechar', async ({ mesa }) => {
   const aba = await mesa.abrir();
   await aba.addInitScript(() => {
     for (const qual of ['localStorage', 'sessionStorage']) {
@@ -228,6 +228,10 @@ test('com a memória do navegador bloqueada, o jogo só esquece', async ({ mesa 
   const sala = await mesa.abrirSala(aba, 'Ana');
   expect(limparCodigo(sala)).toBe(sala);
   await expect(aba.getByRole('listitem').filter({ hasText: 'Ana' })).toBeVisible();
+  await botao(aba, 'Sair da sala').click();
+  await expect(nome(aba)).toHaveValue('Ana');
+  await aba.reload();
+  await expect(nome(aba)).toHaveValue('');
 });
 
 test('a tela explica o jogo e quanto vale cada ponto', async ({ mesa }) => {

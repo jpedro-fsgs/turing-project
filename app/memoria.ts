@@ -8,12 +8,18 @@ export interface Memoria {
   gravar: (chave: string, valor: string | null) => void;
 }
 
-/** A memória do navegador, que pode estar bloqueada: sem ela o jogo só esquece. */
+/**
+ * A memória do navegador. O que ele não deixa guardar fica na mão, e o jogo só esquece
+ * quando a página fecha.
+ */
 export function criarMemoria(
   abrir: () => Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>,
 ): Memoria {
+  const naMao = new Map<string, string | null>();
   return {
     ler(chave) {
+      const valor = naMao.get(chave);
+      if (valor !== undefined) return valor;
       try {
         return abrir().getItem(PREFIXO + chave);
       } catch {
@@ -24,8 +30,9 @@ export function criarMemoria(
       try {
         if (valor === null) abrir().removeItem(PREFIXO + chave);
         else abrir().setItem(PREFIXO + chave, valor);
+        naMao.delete(chave);
       } catch {
-        // Nada a fazer: o jogo segue sem lembrar.
+        naMao.set(chave, valor);
       }
     },
   };
@@ -44,7 +51,7 @@ export function criarGuarda(
   doNavegador: Memoria,
   aoMudar?: (codigo: string | null) => void,
 ): Guarda {
-  // Cópia na mão, para voltar à sala mesmo com a memória do navegador bloqueada.
+  // Duas janelas do aplicativo dividem a memória, e cada uma tem o seu lugar.
   const guardado = lerJson(daAba.ler('lugar'));
   let lugar = ehLugar(guardado) ? guardado : null;
   const cadeiras = () => {

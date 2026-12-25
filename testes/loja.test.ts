@@ -112,7 +112,7 @@ function montar() {
     senha: null,
     avisar: (aviso) => assert.fail(aviso),
   });
-  const pessoa = (guarda = criarGuarda(bloqueada, bloqueada)) => {
+  const pessoa = (guarda = criarGuarda(bloqueada(), bloqueada())) => {
     const rede = new Rede(salas);
     return { rede, guarda, loja: new Loja({ abrirCanal: rede.abrirCanal, guarda, relogio }) };
   };
@@ -120,9 +120,10 @@ function montar() {
 }
 
 /** Um navegador que não deixa guardar nada. */
-const bloqueada = criarMemoria(() => {
-  throw new Error('memória bloqueada');
-});
+const bloqueada = () =>
+  criarMemoria(() => {
+    throw new Error('memória bloqueada');
+  });
 
 /** O sessionStorage de uma aba, ou o localStorage de um navegador. */
 function memoriaDeVerdade() {
@@ -581,7 +582,7 @@ test('um canal que demora a existir abre tarde, avisa se falhar e some se ningu�
 
 test('o treino inteiro roda dentro da página, até o placar', async () => {
   const relogio = new RelogioFalso();
-  const guarda = criarGuarda(bloqueada, bloqueada);
+  const guarda = criarGuarda(bloqueada(), bloqueada());
   const loja = new Loja({ abrirCanal: criarCanalLocal(casa(relogio)), guarda, relogio });
   loja.pedir({ tipo: 'treinar', nome: 'IA' });
   await relogio.avancar(0);
