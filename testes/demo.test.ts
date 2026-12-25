@@ -1,17 +1,29 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
-import { test } from 'node:test';
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { basename, join } from 'node:path';
+import test from 'node:test';
+import { construirDemo } from '../ferramentas/construir.ts';
+import { montarVocabulario } from '../ferramentas/vocabulario.ts';
 import { existe } from './apoio.ts';
 
-const ler = (caminho: string) => readFile(new URL(`../${caminho}`, import.meta.url), 'utf8');
-
-test('a demonstração busca o mesmo vocabulário que o servidor usa', async () => {
-  const [, versao, arquivo] = existe(
-    (await ler('app/demo.ts')).match(/'js-tiktoken@([\d.]+)\/(\S+\.js)'/),
+test('a demonstração leva com ela tudo o que usa, até o vocabulário do servidor', async (t) => {
+  const destino = await mkdtemp(join(tmpdir(), 'turing-demo-'));
+  t.after(() => rm(destino, { recursive: true }));
+  await construirDemo({ destino });
+  const arquivos = (await readdir(destino, { recursive: true })).map((a) =>
+    a.replaceAll('\\', '/'),
   );
-  const instalado = JSON.parse(await ler('node_modules/js-tiktoken/package.json')) as {
-    version: string;
-  };
-  assert.equal(versao, instalado.version);
-  assert.match(await ler(`node_modules/js-tiktoken/${arquivo}`), /pat_str/);
+
+  const pagina = await readFile(join(destino, 'index.html'), 'utf8');
+  const usados = [...pagina.matchAll(/(?:href|src)="([^"]+)"/g)].map(([, caminho]) => caminho);
+  assert.ok(usados.length >= 4);
+  for (const caminho of usados) assert.ok(arquivos.includes(caminho), caminho);
+
+  const vocabulario = existe(arquivos.find((a) => a.endsWith('.bin')));
+  const programas = await Promise.all(
+    arquivos.filter((a) => a.endsWith('.js')).map((a) => readFile(join(destino, a), 'utf8')),
+  );
+  assert.ok(programas.some((p) => p.includes(`"./${basename(vocabulario)}"`)));
+  assert.ok(montarVocabulario().equals(await readFile(join(destino, vocabulario))));
 });

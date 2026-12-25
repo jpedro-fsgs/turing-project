@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import o200k from 'js-tiktoken/ranks/o200k_base';
 import { WebSocket } from 'ws';
+import { montarVocabulario } from '../ferramentas/vocabulario.ts';
+import { criarDestinatario } from '../jogo/correio.ts';
 import { medirEstilo } from '../jogo/estilo.ts';
 import { CONFIG_PADRAO } from '../jogo/regras.ts';
 import { criarTokenizador } from '../jogo/tokenizador.ts';
@@ -25,8 +26,10 @@ export function criatura(autor: Autor): Identidade {
   return autor;
 }
 
-/** Carregar o vocabulário leva quase um segundo, então os testes dividem um só. */
-export const tokenizador = criarTokenizador(o200k);
+export const tokenizador = criarTokenizador(montarVocabulario());
+
+/** O número de cada token de um texto. */
+export const idsDe = (texto: string) => tokenizador.pedacos(texto).flatMap((p) => p.ids);
 
 /** Devolve o valor, e falha se ele não existe. */
 export function existe<T>(valor: T, recado = 'era para existir'): NonNullable<T> {
@@ -166,13 +169,14 @@ export async function ligar(
 ) {
   const ws = new WebSocket(`ws://127.0.0.1:${porta}/ws`, { headers: cabecalhos });
   const recebidas: MensagemServidor[] = [];
+  const ler = criarDestinatario();
   const espera = new Set<() => void>();
   let fechamento: number | null = null;
   const conferirTodas = () => {
     for (const conferir of espera) conferir();
   };
   ws.on('message', (dados) => {
-    recebidas.push(JSON.parse((dados as Buffer).toString()) as MensagemServidor);
+    recebidas.push(ler((dados as Buffer).toString()));
     conferirTodas();
   });
   ws.on('close', (codigo) => {

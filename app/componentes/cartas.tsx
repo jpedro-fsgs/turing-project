@@ -4,11 +4,12 @@ import { contar } from '../texto.ts';
 import { Avatar } from './basicos.tsx';
 import { Corpo } from './mensagem.tsx';
 import { BotaoModerar } from './moderar.tsx';
-import type { Autor, Escolha, Revelacao, VistaPartida } from '../../jogo/tipos.ts';
+import type { Autor, Escolha, Revelacao } from '../../jogo/tipos.ts';
+import type { Estado, PartidaNaTela } from '../estado.ts';
 
 /** Tudo o que alguém disse na rodada. */
-function Dito({ partida, autor }: { partida: VistaPartida; autor: Autor }) {
-  const mensagens = partida.falas.flatMap((fala) => fala.filter((m) => m.autor === autor));
+function Dito({ falas, autor }: { falas: Estado['falas']; autor: Autor }) {
+  const mensagens = falas.flatMap((fala) => fala.filter((m) => m.autor === autor));
   return (
     <span class="carta__dito">
       {mensagens.map((m, i) => (
@@ -26,11 +27,13 @@ function Dito({ partida, autor }: { partida: VistaPartida; autor: Autor }) {
  */
 export function CartasDeVoto({
   partida,
+  falas,
   escolha,
   escolher,
   moderar,
 }: {
-  partida: VistaPartida;
+  partida: PartidaNaTela;
+  falas: Estado['falas'];
   escolha: Escolha | null;
   escolher: (em: Escolha) => void;
   /** Só para quem comanda a sala. */
@@ -71,7 +74,7 @@ export function CartasDeVoto({
               <Avatar quem={n} />
               <strong class="av-card__titulo">{nomeDa(n)}</strong>
             </>,
-            <Dito partida={partida} autor={n} />,
+            <Dito falas={falas} autor={n} />,
           )}
           {moderar && <BotaoModerar quem={n} abrir={moderar} />}
         </div>
@@ -93,10 +96,12 @@ export function CartasDeVoto({
  */
 export function CartasViradas({
   partida,
+  falas,
   revelacao,
   moderar,
 }: {
-  partida: VistaPartida;
+  partida: PartidaNaTela;
+  falas: Estado['falas'];
   revelacao: Revelacao;
   /** Só para quem comanda a sala. */
   moderar?: (quem: Autor) => void;
@@ -123,7 +128,7 @@ export function CartasViradas({
                 {saiu && <span class="av-badge">Saiu</span>}
                 {partida.voto === n && <span class="av-badge">Seu voto</span>}
               </span>
-              <Dito partida={partida} autor={n} />
+              <Dito falas={falas} autor={n} />
               <span class="carta__votos">{contar(recebidos, 'voto', 'votos')}</span>
             </div>
             {moderar && <BotaoModerar quem={n} abrir={moderar} />}

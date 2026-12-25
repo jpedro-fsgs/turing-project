@@ -142,7 +142,12 @@
       }
     },
     {
-      "files": ["ferramentas/**", "servidor/dados.ts", "servidor/index.ts"],
+      "files": [
+        "ferramentas/**",
+        "servidor/dados.ts",
+        "servidor/index.ts",
+        "testes/desempenho/medida.ts"
+      ],
       "rules": { "no-console": "off" }
     },
     {

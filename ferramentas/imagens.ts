@@ -23,7 +23,7 @@ await construirSite();
 const { outputFiles } = await build({
   ...NO_NAVEGADOR,
   entryPoints: ['ferramentas/cenas.tsx'],
-  format: 'iife',
+  loader: { '.svg': 'dataurl' },
 });
 const servidor = await subir(
   lerConfig({ PORT: '0', MODELO_IA: 'nenhum', PASTA_DADOS: 'nenhuma' }),
@@ -38,7 +38,8 @@ try {
   });
   await pagina.goto(`http://127.0.0.1:${servidor.porta}/`);
   await pagina.addStyleTag({ content: ESTILO });
-  await pagina.addScriptTag({ content: outputFiles[0].text });
+  await pagina.addScriptTag({ content: outputFiles[0].text, type: 'module' });
+  await pagina.waitForFunction("'encenar' in window");
   await pagina.evaluate("encenar('previa')");
   const destino = join(RAIZ, 'publico/img/previa.png');
   await pagina.screenshot({ path: destino });

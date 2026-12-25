@@ -1,3 +1,4 @@
+import { criarDestinatario, criarRemetente } from '../jogo/correio.ts';
 import { Recusa, Sala } from '../jogo/sala.ts';
 import type { Avisos, Canal } from './loja.ts';
 import type { MensagemServidor } from '../jogo/tipos.ts';
@@ -15,7 +16,12 @@ export function criarCanalLocal(
     let id = '';
     /** Como numa rede, a resposta nunca chega antes de o pedido acabar. */
     const depois = (tarefa: () => void) => queueMicrotask(() => aberto && tarefa());
-    const entregar = (msg: MensagemServidor) => depois(() => aoReceber(structuredClone(msg)));
+    const escrever = criarRemetente();
+    const ler = criarDestinatario();
+    const entregar = (msg: MensagemServidor) => {
+      const texto = escrever(msg);
+      if (texto !== null) depois(() => aoReceber(ler(texto)));
+    };
 
     const sala = new Sala({
       ...casa,

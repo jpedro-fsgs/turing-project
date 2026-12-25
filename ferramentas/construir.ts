@@ -1,17 +1,19 @@
 // Monta em dist/ tudo o que vai para produção: npm run build
 //
-//   dist/site/         o que o navegador baixa
-//   dist/servidor.js   o servidor
-//   dist/dados.js      a linha de comando das partidas gravadas
-//   dist/mapas/        de que linha do código veio cada linha do site
-//   dist/demo/         com --demo: o treino numa página que qualquer hospedagem serve
+//   dist/site/             o que o navegador baixa
+//   dist/servidor.js       o servidor
+//   dist/vocabulario.bin   os tokens em que ele corta as mensagens
+//   dist/dados.js          a linha de comando das partidas gravadas
+//   dist/mapas/            de que linha do código veio cada linha do site
+//   dist/demo/             com --demo: o treino numa página que qualquer hospedagem serve
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { brotliCompress, constants, gzip } from 'node:zlib';
 import { build } from 'esbuild';
-import type { BuildOptions, Metafile } from 'esbuild';
+import { montarVocabulario } from './vocabulario.ts';
+import type { BuildOptions, Metafile, Plugin } from 'esbuild';
 
 /** Os navegadores mais antigos em que o jogo abre. O esbuild traduz o que eles não entendem. */
 export const NAVEGADORES = ['chrome108', 'edge108', 'firefox121', 'safari16'];
@@ -47,6 +49,19 @@ export const NO_NAVEGADOR = {
   logLevel: 'warning',
 } satisfies BuildOptions;
 
+/** `import endereco from 'vocabulario'` leva o vocabulário junto com a página que o usa. */
+const comVocabulario: Plugin = {
+  name: 'vocabulario',
+  setup(montagem) {
+    const namespace = 'vocabulario';
+    montagem.onResolve({ filter: /^vocabulario$/ }, () => ({ path: 'vocabulario.bin', namespace }));
+    montagem.onLoad({ filter: /./, namespace }, () => ({
+      contents: montarVocabulario(),
+      loader: 'file',
+    }));
+  },
+};
+
 interface Pagina {
   /** O HTML, com os caminhos do código-fonte. */
   html: string;
@@ -64,7 +79,8 @@ async function montarPagina({ html, entradas, minificar }: Pagina) {
     entryNames: ATIVOS,
     chunkNames: ATIVOS,
     assetNames: ATIVOS,
-    loader: { '.woff2': 'file' },
+    loader: { '.woff2': 'file', '.svg': 'file' },
+    plugins: [comVocabulario],
     splitting: true,
     sourcemap: 'external',
     minify: minificar,
@@ -129,6 +145,7 @@ async function juntarLicencas() {
     ['Funnel Display', 'app/fontes/licenca-funnel-display.txt'],
     ['Geist Mono', 'app/fontes/licenca-geist-mono.txt'],
     ['Geologica', 'app/fontes/licenca-geologica.txt'],
+    ['tiktoken', 'ferramentas/licenca-tiktoken.txt'],
   ];
   const textos = partes.map(async ([nome, arquivo]) => {
     const texto = await readFile(join(RAIZ, arquivo), 'utf8');
@@ -206,6 +223,11 @@ export async function construirDemo({ destino = join(DIST, 'demo') } = {}) {
   await gravar(destino, pacote);
 }
 
+export async function construirVocabulario() {
+  await mkdir(DIST, { recursive: true });
+  await writeFile(join(DIST, 'vocabulario.bin'), montarVocabulario());
+}
+
 /**
  * O servidor num arquivo só, sem os tipos: abre mais rápido e ocupa menos memória do
  * que tirando os tipos na hora. Os pacotes continuam em node_modules.
@@ -228,7 +250,7 @@ export async function construirServidor({ destino = DIST } = {}) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const inicio = performance.now();
-  const partes = [construirSite(), construirServidor()];
+  const partes = [construirSite(), construirServidor(), construirVocabulario()];
   if (process.argv.includes('--demo')) partes.push(construirDemo());
   await Promise.all(partes);
   console.log(`dist/ pronta em ${Math.round(performance.now() - inicio)} ms`);

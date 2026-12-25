@@ -4,6 +4,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test as base } from 'playwright/test';
 import { RAIZ } from '../../ferramentas/construir.ts';
+import { criarDestinatario } from '../../jogo/correio.ts';
 import { RelogioFalso } from '../../jogo/relogio.ts';
 import { sorteioComSemente } from '../../jogo/sorteio.ts';
 import { lerConfig } from '../../servidor/config.ts';
@@ -13,9 +14,12 @@ import { existe, ligar } from '../apoio.ts';
 import type Anthropic from '@anthropic-ai/sdk';
 import type { Browser, BrowserContext, BrowserContextOptions, Page } from 'playwright/test';
 import type { WebSocket } from 'ws';
-import type { Fase, MensagemCrua, MensagemServidor, VistaPartida } from '../../jogo/tipos.ts';
+import type { Fase, MensagemCrua, VistaPartida } from '../../jogo/tipos.ts';
 
 const INICIO = Date.UTC(2026, 11, 24, 12);
+
+/** Os prazos vêm no horário do servidor: a página precisa estar no mesmo instante. */
+const pararRelogio = (aba: Page) => aba.clock.setFixedTime(INICIO);
 
 /**
  * O Safari registra como erro que não conhece esta parte do viewport, e a ignora. Ela
@@ -86,8 +90,9 @@ export class Mesa {
       this.recebidas.push(JSON.parse(dados.toString()) as MensagemCrua);
     });
     const mandar = ws.send.bind(ws) as (dados: string) => void;
+    const ler = criarDestinatario();
     ws.send = (dados: unknown) => {
-      const msg = JSON.parse(String(dados)) as MensagemServidor;
+      const msg = ler(String(dados));
       if (msg.tipo === 'sala' && msg.partida) this.partida = msg.partida;
       if (msg.tipo === 'meu-stream') this.#saiu.set(msg.texto, msg.publicado);
       if (!this.mudo) mandar(String(dados));
@@ -96,15 +101,17 @@ export class Mesa {
 
   // ─── Quem joga ──────────────────────────────────────────────────────────
 
-  /** Abre o jogo no navegador de uma pessoa nova. */
-  async abrir(caminho = '', opcoes: BrowserContextOptions = {}) {
+  /**
+   * Abre o jogo no navegador de uma pessoa nova.
+   * @param preparar o que fazer com a aba antes de a página abrir
+   */
+  async abrir(caminho = '', opcoes: BrowserContextOptions = {}, preparar = pararRelogio) {
     const pessoa = await this.#navegador.newContext(opcoes);
     this.#pessoas.push(pessoa);
     const aba = await pessoa.newPage();
-    // Os prazos vêm no horário do servidor: a página precisa estar no mesmo dia.
-    await aba.clock.setFixedTime(INICIO);
     vigiar(aba, this.endereco, this.problemas);
     if (MEDIR) await this.#medir(aba);
+    await preparar(aba);
     await aba.goto(this.endereco + caminho);
     return aba;
   }

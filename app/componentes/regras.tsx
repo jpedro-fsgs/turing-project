@@ -1,10 +1,11 @@
 import { FAIXA_ACERTO, PONTOS } from '../../jogo/regras.ts';
+import { lembrar } from './lembrar.tsx';
 
 /**
  * Quanto vale cada coisa. Os números saem das regras, não daqui.
  * @param props quanto vale achar a IA nesta mesa. Sem mesa, mostra a faixa.
  */
-export function Pontuacao({ acerto }: { acerto?: number }) {
+export const Pontuacao = lembrar(function Pontuacao({ acerto }: { acerto?: number }) {
   const [menor, maior] = FAIXA_ACERTO;
   return (
     <dl class="pontuacao">
@@ -25,10 +26,10 @@ export function Pontuacao({ acerto }: { acerto?: number }) {
       </div>
     </dl>
   );
-}
+});
 
 /** O que alguém precisa lembrar no meio da partida. */
-export function Lembretes() {
+export const Lembretes = lembrar(function Lembretes() {
   return (
     <ul class="lembretes">
       <li>Achar a IA e passar por ela valem o mesmo. Dá para fazer os dois.</li>
@@ -43,4 +44,4 @@ export function Lembretes() {
       <li>Mensagem cortada ou silêncio não prova nada: a IA faz isso de propósito.</li>
     </ul>
   );
-}
+});

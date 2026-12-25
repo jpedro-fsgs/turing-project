@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Fala } from '../jogo/fala.ts';
 import { achatar } from '../jogo/texto.ts';
-import { textoDoTrecho, tokenizador } from './apoio.ts';
+import { idsDe, textoDoTrecho, tokenizador } from './apoio.ts';
 import type { Identidade } from '../jogo/tipos.ts';
 
 const mapa = {
@@ -33,7 +33,7 @@ test('quem terminou publica o texto inteiro, sem corte', () => {
   assert.equal(pedacos.map((p) => textoDoTrecho(p.trecho)).join(''), 'eu gosto de pizza com borda');
   assert.deepEqual(f.trechos, [{ texto: 'eu gosto de pizza com borda' }]);
   assert.equal(f.cortada, false);
-  assert.equal(f.tokens, tokenizador.contar('eu gosto de pizza com borda'));
+  assert.equal(f.tokens, idsDe('eu gosto de pizza com borda').length);
 });
 
 test('o stream para na palavra que está sendo escrita e leva o que havia dela', () => {

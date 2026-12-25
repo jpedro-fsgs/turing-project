@@ -1,7 +1,7 @@
+import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
 import Anthropic from '@anthropic-ai/sdk';
-import o200k from 'js-tiktoken/ranks/o200k_base';
 import { WebSocketServer } from 'ws';
 import type { IncomingMessage as Pedido } from 'node:http';
 import type { WebSocket } from 'ws';
@@ -20,6 +20,9 @@ import { Salas } from './salas.ts';
 import { mesmaSenha } from './senha.ts';
 import type { ConfigServidor } from './config.ts';
 import type { Relogio, Sorteio } from '../jogo/tipos.ts';
+
+/** Onde o build deixa o vocabulário. O caminho vale daqui e também de dist/servidor.js. */
+const VOCABULARIO = new URL('../dist/vocabulario.bin', import.meta.url);
 
 /** De quanto em quanto tempo se pergunta a cada conexão se ela ainda está lá. */
 const BATIMENTO = 25_000;
@@ -51,7 +54,7 @@ export async function subir(
   } = {},
 ) {
   const site = await Site.abrir({ recarrega: emObras });
-  const tokenizador = criarTokenizador(o200k);
+  const tokenizador = criarTokenizador(await readFile(VOCABULARIO));
   const registro = config.pastaDados
     ? await criarRegistro({
         pasta: config.pastaDados,

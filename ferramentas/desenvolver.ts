@@ -2,14 +2,14 @@
 import { spawn } from 'node:child_process';
 import { existsSync, readdirSync, watch } from 'node:fs';
 import { join } from 'node:path';
-import { RAIZ, construirSite } from './construir.ts';
+import { RAIZ, construirSite, construirVocabulario } from './construir.ts';
 
 /** Salvar um arquivo costuma chegar aqui como vários avisos seguidos. */
 const JUNTAR = 50;
 
 let espera: NodeJS.Timeout | undefined;
 let fila = construirSite({ minificar: false });
-await fila;
+await Promise.all([fila, construirVocabulario()]);
 
 const refazer = () => {
   fila = fila

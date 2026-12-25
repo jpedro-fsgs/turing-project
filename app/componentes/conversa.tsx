@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useRef } from 'preact/hooks';
 import { nomeDa } from '../../jogo/identidades.ts';
 import { Avatar } from './basicos.tsx';
+import { lembrar } from './lembrar.tsx';
 import { Corpo, lerMensagem } from './mensagem.tsx';
 import { BotaoModerar } from './moderar.tsx';
-import type { Autor, VistaPartida } from '../../jogo/tipos.ts';
+import type { Autor, MensagemVista } from '../../jogo/tipos.ts';
+import type { Estado, PartidaNaTela } from '../estado.ts';
 
 /**
  * As mensagens da rodada, fala por fala.
@@ -11,12 +13,14 @@ import type { Autor, VistaPartida } from '../../jogo/tipos.ts';
  */
 export function Conversa({
   partida,
+  falas,
   moderar,
 }: {
-  partida: VistaPartida;
+  partida: PartidaNaTela;
+  falas: Estado['falas'];
   moderar?: (quem: Autor) => void;
 }) {
-  const { falas, fase, outros, papel } = partida;
+  const { fase, outros, papel } = partida;
   const escrevendo = fase === 'escrita';
   const ultima = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -58,16 +62,7 @@ export function Conversa({
           {partida.config.falas > 1 && <h2 class="fala__numero">Fala {i + 1}</h2>}
           <ul>
             {fala.map((m) => (
-              <li key={m.autor} class={`mensagem ${m.autor === 'voce' ? 'mensagem--voce' : ''}`}>
-                <Avatar quem={m.autor} />
-                <div>
-                  <strong class="mensagem__autor">{nomeDa(m.autor)}</strong>
-                  <p class="mensagem__texto">
-                    <Corpo m={m} />
-                  </p>
-                </div>
-                {moderar && <BotaoModerar quem={m.autor} abrir={moderar} />}
-              </li>
+              <Mensagem key={m.autor} m={m} moderar={moderar} />
             ))}
           </ul>
         </section>
@@ -77,33 +72,43 @@ export function Conversa({
   );
 }
 
-/** Quantas mensagens lidas continuam na página. */
-const LIDAS = 20;
+const Mensagem = lembrar(function Mensagem({
+  m,
+  moderar,
+}: {
+  m: MensagemVista;
+  moderar?: (quem: Autor) => void;
+}) {
+  return (
+    <li class={`mensagem ${m.autor === 'voce' ? 'mensagem--voce' : ''}`}>
+      <Avatar quem={m.autor} />
+      <div>
+        <strong class="mensagem__autor">{nomeDa(m.autor)}</strong>
+        <p class="mensagem__texto">
+          <Corpo m={m} />
+        </p>
+      </div>
+      {moderar && <BotaoModerar quem={m.autor} abrir={moderar} />}
+    </li>
+  );
+});
 
 /**
- * Lê cada mensagem no leitor de tela quando ela termina. Anunciar token a token
+ * Cada mensagem que terminou, para o leitor de tela dizer uma vez. Anunciar token a token
  * seria só barulho.
  */
-function Locucao({ falas }: Pick<VistaPartida, 'falas'>) {
-  const lidas = useRef(new Set<string>());
-  // A chave é da mensagem, e não da posição: sem isso, a lista que perde o começo
-  // seria lida de novo inteira.
-  const [ditas, setDitas] = useState<{ chave: string; texto: string }[]>([]);
-  useEffect(() => {
-    const novas = (falas.at(-1) ?? []).flatMap((m) => {
-      const chave = `${falas.length}.${m.autor}`;
-      if (m.estado === 'correndo' || lidas.current.has(chave)) return [];
-      lidas.current.add(chave);
-      if (m.autor === 'voce') return [];
-      return { chave, texto: `${nomeDa(m.autor)}: ${lerMensagem(m)}` };
-    });
-    if (novas.length > 0) setDitas((antes) => [...antes, ...novas].slice(-LIDAS));
-  }, [falas]);
+function Locucao({ falas }: Pick<Estado, 'falas'>) {
   return (
     <div class="escondido" role="log" aria-label="Mensagens terminadas">
-      {ditas.map(({ chave, texto }) => (
-        <p key={chave}>{texto}</p>
-      ))}
+      {falas.map((fala, i) =>
+        fala.map(
+          (m) =>
+            m.estado !== 'correndo' &&
+            m.autor !== 'voce' && (
+              <p key={`${i}.${m.autor}`}>{`${nomeDa(m.autor)}: ${lerMensagem(m)}`}</p>
+            ),
+        ),
+      )}
     </div>
   );
 }

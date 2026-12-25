@@ -7,7 +7,9 @@ import { limparRascunho, semAcento } from '../../jogo/texto.ts';
 import { contarEscrita } from '../rodada.ts';
 import { contar } from '../texto.ts';
 import { Avatar, Cronometro, Icone } from './basicos.tsx';
-import type { Identidade, Rascunho, VistaPartida } from '../../jogo/tipos.ts';
+import { lembrar } from './lembrar.tsx';
+import type { Identidade, Rascunho } from '../../jogo/tipos.ts';
+import type { PartidaNaTela } from '../estado.ts';
 import type { Loja } from '../loja.ts';
 
 /**
@@ -19,8 +21,19 @@ import type { Loja } from '../loja.ts';
  * corretores e teclados de celular. A tela só escreve nele quando o texto muda
  * por outro caminho, como uma sugestão aceita.
  */
-export function Escrita({ loja, partida }: { loja: Loja; partida: VistaPartida }) {
-  const { rascunho, saldo, deslocamento } = loja.jogo;
+export const Escrita = lembrar(function Escrita({
+  loja,
+  partida,
+  rascunho,
+  saldo,
+  deslocamento,
+}: {
+  loja: Loja;
+  partida: PartidaNaTela;
+  rascunho: Rascunho;
+  saldo: number;
+  deslocamento: number;
+}) {
   const { fase, fimEm } = partida;
   const campo = useRef<HTMLTextAreaElement>(null);
   /** Para onde levar o cursor depois de trocar o texto. */
@@ -209,7 +222,7 @@ export function Escrita({ loja, partida }: { loja: Loja; partida: VistaPartida }
       </div>
     </div>
   );
-}
+});
 
 /** No celular, tirar o foco do campo fecharia o teclado. */
 const semTirarFoco = (e: Event) => e.preventDefault();
@@ -237,7 +250,7 @@ function Espelho({ rascunho, correndo }: { rascunho: Rascunho; correndo: boolean
 }
 
 /** Em que pé está a mensagem, numa linha. */
-function Situacao({ partida, rascunho }: { partida: VistaPartida; rascunho: Rascunho }) {
+function Situacao({ partida, rascunho }: { partida: PartidaNaTela; rascunho: Rascunho }) {
   const [tom, texto] = contarEscrita(partida, rascunho);
   return (
     <p id="situacao" class={`situacao situacao--${tom}`}>
@@ -255,7 +268,7 @@ function Palavras({
   completando,
   usar,
 }: {
-  partida: VistaPartida;
+  partida: PartidaNaTela;
   saldo: number;
   aberta: boolean;
   sugestoes: string[];

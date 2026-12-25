@@ -1,6 +1,7 @@
 import { juntar } from '../jogo/mencoes.ts';
 import type {
   MensagemServidor,
+  MensagemVista,
   Rascunho,
   RodadaPassada,
   VistaPartida,
@@ -12,9 +13,14 @@ import type {
  * a mesma conta roda no navegador e nos testes, contra a sala de verdade.
  */
 
+/** A partida sem as mensagens, que mudam a cada token enquanto o resto fica parado. */
+export type PartidaNaTela = Omit<VistaPartida, 'falas'>;
+
 export interface Estado {
   sala: VistaSala | null;
-  partida: VistaPartida | null;
+  partida: PartidaNaTela | null;
+  /** As mensagens da rodada, fala por fala, com tudo o que já chegou. */
+  falas: readonly (readonly MensagemVista[])[];
   /** As rodadas que já acabaram, com os nomes que tinham para esta pessoa. */
   passadas: RodadaPassada[];
   /** O texto como está na tela, talvez à frente do servidor. */
@@ -40,6 +46,7 @@ const SEM_RASCUNHO: Readonly<Rascunho> = Object.freeze({
 export const ESTADO_INICIAL: Readonly<Estado> = Object.freeze({
   sala: null,
   partida: null,
+  falas: [],
   passadas: [],
   rascunho: SEM_RASCUNHO,
   saldo: 0,
@@ -49,28 +56,30 @@ export const ESTADO_INICIAL: Readonly<Estado> = Object.freeze({
 });
 
 /** Muda quando abre uma fala nova. */
-function chaveDaFala(p: VistaPartida | null) {
+function chaveDaFala(p: PartidaNaTela | null) {
   return p?.rascunho ? `${p.rodada}.${p.fala}` : null;
 }
 
 /** @param agora relógio local */
 export function aplicar(estado: Estado, msg: MensagemServidor, agora: number): Estado {
   switch (msg.tipo) {
-    case 'sala':
+    case 'sala': {
+      const { falas = [], ...partida } = msg.partida ?? {};
       return {
         ...estado,
         sala: msg.sala,
-        partida: msg.partida,
+        partida: msg.partida && (partida as PartidaNaTela),
+        falas,
         rascunho: conciliar(estado, msg.partida),
         saldo: msg.partida?.saldo ?? 0,
-        deslocamento: msg.partida ? agora - msg.partida.agora : estado.deslocamento,
+        deslocamento: agora - msg.agora,
         fora: null,
       };
+    }
 
     case 'tokens': {
-      const { partida } = estado;
-      const atual = partida?.falas.at(-1);
-      if (!partida || !atual) return estado;
+      const atual = estado.falas.at(-1);
+      if (!atual) return estado;
       const nova = atual.map((mensagem) => {
         const itens = msg.itens.filter((i) => i.autor === mensagem.autor);
         if (itens.length === 0) return mensagem;
@@ -82,7 +91,7 @@ export function aplicar(estado: Estado, msg: MensagemServidor, agora: number): E
         }
         return { ...mensagem, trechos, estado: situacao };
       });
-      return { ...estado, partida: { ...partida, falas: [...partida.falas.slice(0, -1), nova] } };
+      return { ...estado, falas: [...estado.falas.slice(0, -1), nova] };
     }
 
     case 'meu-stream': {
@@ -144,7 +153,7 @@ export function aplicar(estado: Estado, msg: MensagemServidor, agora: number): E
  * texto da tela costuma estar um pouco à frente do que o servidor recebeu, e é
  * ele que vale. Numa fala nova, ou numa página recém-aberta, vale o do servidor.
  */
-function conciliar(estado: Estado, partida: VistaPartida | null): Rascunho {
+function conciliar(estado: Estado, partida: PartidaNaTela | null): Rascunho {
   const dele = partida?.rascunho;
   if (!dele) return SEM_RASCUNHO;
   const mesma = chaveDaFala(estado.partida) === chaveDaFala(partida);

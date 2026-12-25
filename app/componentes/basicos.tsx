@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { DESENHOS } from '../desenhos.ts';
+import { MARCA } from '../imagens.ts';
+import { lembrar } from './lembrar.tsx';
 
 /** Traços de 1,5 px, em `currentColor`. */
 const ICONES = {
@@ -78,18 +80,41 @@ export function Avatar({
   );
 }
 
-/** O nome do produto, como o Alvorada pede: caixa baixa e ponto carmesim. */
-export function Marca() {
+/** Uma imagem com versão para cada tema. A do outro tema nem chega a ser baixada. */
+export function ImagemDoTema({
+  de,
+  alt,
+  ...medidas
+}: {
+  de: typeof MARCA;
+  alt: string;
+  width?: number;
+  height: number;
+}) {
   return (
     <>
-      <img class="av-so-escuro" src="img/marca-escuro.svg" alt="" width="24" height="24" />
-      <img class="av-so-claro" src="img/marca-claro.svg" alt="" width="24" height="24" />
+      <img class="av-so-escuro" loading="lazy" src={de.escura} alt={alt} {...medidas} />
+      <img class="av-so-claro" loading="lazy" src={de.clara} alt={alt} {...medidas} />
+    </>
+  );
+}
+
+/** O sinal do jogo, sem o nome. */
+export function Sinal({ lado }: { lado: number }) {
+  return <ImagemDoTema de={MARCA} alt="" width={lado} height={lado} />;
+}
+
+/** O nome do produto, como o Alvorada pede: caixa baixa e ponto carmesim. */
+export const Marca = lembrar(function Marca() {
+  return (
+    <>
+      <Sinal lado={24} />
       <span>
         turing & turning<span class="sinal">.</span>
       </span>
     </>
   );
-}
+});
 
 export function Alerta({
   tipo,
@@ -132,15 +157,21 @@ export function Horizonte({ inicio, fim, deslocamento }: Prazo) {
   return <span class="horizonte" key={fim} style={estilo} aria-hidden="true" />;
 }
 
-/** Segundos que faltam para um prazo. */
+/** Segundos que faltam para um prazo. Só acorda quando o número muda. */
 function useSegundos({ fim, deslocamento }: Omit<Prazo, 'inicio'>) {
+  const prazo = fim + deslocamento;
   const [agora, setAgora] = useState(() => Date.now());
   useEffect(() => {
-    setAgora(Date.now());
-    const id = setInterval(() => setAgora(Date.now()), 200);
-    return () => clearInterval(id);
-  }, [fim]);
-  return Math.max(0, Math.ceil((fim - (agora - deslocamento)) / 1000));
+    let id: ReturnType<typeof setTimeout> | undefined;
+    const virar = () => {
+      const certo = Date.now();
+      setAgora(certo);
+      if (certo < prazo) id = setTimeout(virar, (prazo - certo) % 1000 || 1000);
+    };
+    virar();
+    return () => clearTimeout(id);
+  }, [prazo]);
+  return Math.max(0, Math.ceil((prazo - agora) / 1000));
 }
 
 export function Cronometro(props: Omit<Prazo, 'inicio'>) {

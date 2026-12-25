@@ -16,9 +16,9 @@ import { montar } from './app.tsx';
 import { criarCanalLocal } from './local.ts';
 import { Loja } from './loja.ts';
 import { criarMemoria } from './memoria.ts';
+import { buscarVocabulario } from './vocabulario.ts';
 import type { Cerebro, InfoIA } from '../jogo/tipos.ts';
 import type { Perguntar } from '../jogo/cerebro-modelo.ts';
-import type { Vocabulario } from '../jogo/tokenizador.ts';
 import type { Avisos, Canal } from './loja.ts';
 
 interface Opcoes {
@@ -54,32 +54,8 @@ const SEM_VOLTA = new Set([
   'session_expired',
 ]);
 
-/** O mesmo vocabulário do servidor. São 2 MB, então fica fora do repositório. */
-const VOCABULARIO = 'js-tiktoken@1.0.21/dist/ranks/o200k_base.js';
-
 const sorteio = sorteioSeguro();
 const ia: InfoIA = { modelo: null };
-
-let vocabulario: Promise<{ default: Vocabulario }> | null = null;
-let falhas = 0;
-
-/**
- * Há redes que bloqueiam um dos endereços, então são dois. Se ambos falharem, a
- * próxima chamada tenta de novo, com outro endereço, porque alguns navegadores
- * não repetem um import que já falhou.
- */
-function buscarVocabulario() {
-  const arquivo = falhas ? `${VOCABULARIO}?${falhas}` : VOCABULARIO;
-  const baixar = (de: string): Promise<{ default: Vocabulario }> => import(`${de}/${arquivo}`);
-  vocabulario ??= baixar('https://cdn.jsdelivr.net/npm')
-    .catch(() => baixar('https://unpkg.com'))
-    .catch((erro: unknown) => {
-      vocabulario = null;
-      falhas += 1;
-      throw erro;
-    });
-  return vocabulario;
-}
 
 const { claude } = window as unknown as { claude?: ClaudeNaPagina };
 const sampleProvavel = Promise.resolve(claude?.use('sample')).catch(() => null);
@@ -115,7 +91,7 @@ const perguntarPor =
 
 /** Tudo de que uma sala precisa para funcionar nesta página. */
 async function preparar() {
-  const [{ default: ranks }, sample] = await Promise.all([buscarVocabulario(), pedirClaude()]);
+  const [vocabulario, sample] = await Promise.all([buscarVocabulario(), pedirClaude()]);
   ia.modelo = sample && 'claude';
   const casa = {
     relogio: relogioReal,
@@ -128,7 +104,7 @@ async function preparar() {
   return {
     relogio: relogioReal,
     sorteio,
-    tokenizador: criarTokenizador(ranks),
+    tokenizador: criarTokenizador(vocabulario),
     ia,
     criarIA: (reserva: Cerebro) =>
       modelo ? comReserva({ principal: criarCerebroDeModelo(modelo), reserva, ...casa }) : reserva,

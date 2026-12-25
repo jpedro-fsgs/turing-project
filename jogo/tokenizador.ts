@@ -3,8 +3,8 @@
  *
  * Como funciona, em quatro passos:
  *
- * 1. O texto é cortado em "palavras" por uma expressão regular (`pat_str`). O
- *    espaço vai junto da palavra seguinte: "eu gosto" vira "eu" e " gosto".
+ * 1. O texto é cortado em "palavras" por uma expressão regular. O espaço vai
+ *    junto da palavra seguinte: "eu gosto" vira "eu" e " gosto".
  * 2. Cada palavra vira bytes UTF-8. Letra com acento ocupa dois bytes, emoji
  *    ocupa quatro ou mais.
  * 3. Cada byte começa como um token. A cada volta, junta-se o par vizinho que
@@ -18,107 +18,127 @@
  * com dois ou três pedaços (" ress" + "altar"). Por isso o mesmo recado gasta
  * mais tokens em português, e aqui isso aparece no ritmo do stream.
  *
- * O arquivo de postos vem do pacote js-tiktoken. A fusão é feita aqui para o
- * mesmo código rodar no servidor e no navegador, e para devolver pedaços que
- * respeitam caractere inteiro. Os testes comparam o resultado com o do pacote.
+ * São 200 mil tokens. Num `Map` de textos eles ocupariam 23 MB, demais para um
+ * celular. Aqui ficam como vieram do arquivo, um atrás do outro, e o que acha
+ * cada um é uma tabela de espalhamento só de números: 4 MB ao todo.
  */
 
 import type { Pedaco, Tokenizador } from './tipos.ts';
 
-export interface Vocabulario {
-  pat_str: string;
-  bpe_ranks: string;
+/**
+ * O arquivo do vocabulário, que o build tira do pacote js-tiktoken: quantos tokens
+ * são, em 4 bytes; o comprimento de cada um, em 1 byte; e os bytes de todos, em
+ * ordem de posto.
+ */
+export type Vocabulario = Uint8Array;
+
+/** Onde o o200k_base corta as palavras. */
+export const CORTE =
+  /[^\r\n\p{L}\p{N}]?[\p{Lu}\p{Lt}\p{Lm}\p{Lo}\p{M}]*[\p{Ll}\p{Lm}\p{Lo}\p{M}]+('s|'S|'t|'T|'re|'rE|'Re|'RE|'ve|'vE|'Ve|'VE|'m|'M|'ll|'lL|'Ll|'LL|'d|'D)?|[^\r\n\p{L}\p{N}]?[\p{Lu}\p{Lt}\p{Lm}\p{Lo}\p{M}]+[\p{Ll}\p{Lm}\p{Lo}\p{M}]*('s|'S|'t|'T|'re|'rE|'Re|'RE|'ve|'vE|'Ve|'VE|'m|'M|'ll|'lL|'Ll|'LL|'d|'D)?|\p{N}{1,3}| ?[^\s\p{L}\p{N}]+[\r\n/]*|\s*[\r\n]+|\s+(?!\S)|\s+/gu;
+
+/** Potência de 2 com mais que o dobro dos tokens: quase toda busca acerta na primeira casa. */
+const CASAS = 2 ** 19;
+const NENHUM = Infinity;
+
+/** FNV-1a: espalha bem com uma multiplicação por byte. */
+function espalhar(bytes: Uint8Array, de: number, ate: number) {
+  let soma = 0x811c9dc5;
+  for (let i = de; i < ate; i++) soma = Math.imul(soma ^ bytes[i], 0x01000193);
+  return (soma ^ (soma >>> 15)) & (CASAS - 1);
+}
+
+/** O posto de cada sequência de bytes. */
+function criarIndice(vocabulario: Vocabulario) {
+  const total = new DataView(vocabulario.buffer, vocabulario.byteOffset).getUint32(0, true);
+  const comprimentos = vocabulario.subarray(4, 4 + total);
+  const tokens = vocabulario.subarray(4 + total);
+  const inicios = new Uint32Array(total + 1);
+  /** Em cada casa, um posto mais 1. Zero é casa vazia. */
+  const tabela = new Uint32Array(CASAS);
+  for (let posto = 0; posto < total; posto++) {
+    const fim = inicios[posto] + comprimentos[posto];
+    inicios[posto + 1] = fim;
+    let casa = espalhar(tokens, inicios[posto], fim);
+    while (tabela[casa] !== 0) casa = (casa + 1) % CASAS;
+    tabela[casa] = posto + 1;
+  }
+
+  function igual(posto: number, bytes: Uint8Array, de: number, ate: number) {
+    if (comprimentos[posto] !== ate - de) return false;
+    for (let i = de, j = inicios[posto]; i < ate; i++, j++) {
+      if (bytes[i] !== tokens[j]) return false;
+    }
+    return true;
+  }
+
+  return (bytes: Uint8Array, de: number, ate: number) => {
+    let casa = espalhar(bytes, de, ate);
+    while (tabela[casa] !== 0) {
+      const posto = tabela[casa] - 1;
+      if (igual(posto, bytes, de, ate)) return posto;
+      casa = (casa + 1) % CASAS;
+    }
+    return NENHUM;
+  };
 }
 
 const codificador = new TextEncoder();
-const decodificador = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
-/** Bytes guardados numa string, um por caractere, para servirem de chave no Map. */
-function paraBytes(texto: string) {
-  let bytes = '';
-  for (const byte of codificador.encode(texto)) bytes += String.fromCharCode(byte);
-  return bytes;
-}
+export function criarTokenizador(vocabulario: Vocabulario): Tokenizador {
+  const postoDe = criarIndice(vocabulario);
 
-/** O texto, ou null se os bytes terminam no meio de um caractere. */
-function paraTexto(bytes: string) {
-  const vetor = new Uint8Array(bytes.length);
-  for (let i = 0; i < bytes.length; i++) vetor[i] = bytes.charCodeAt(i);
-  try {
-    return decodificador.decode(vetor);
-  } catch {
-    return null;
-  }
-}
-
-export function criarTokenizador(
-  vocabulario: Vocabulario,
-): Tokenizador & { codificar(texto: string): number[] } {
-  const postos = new Map<string, number>();
-  // Cada linha é "! <primeiro posto> <token em base64> <token em base64> ...".
-  for (const linha of vocabulario.bpe_ranks.split('\n')) {
-    if (!linha) continue;
-    const [, primeiro, ...tokens] = linha.split(' ');
-    const base = Number.parseInt(primeiro, 10);
-    for (let i = 0; i < tokens.length; i++) postos.set(atob(tokens[i]), base + i);
-  }
-  const padrao = new RegExp(vocabulario.pat_str, 'ug');
-
-  function fundir(bytes: string) {
-    if (postos.has(bytes)) return [bytes];
-    const partes = bytes.split('');
+  /** Onde cada token da palavra começa, e no fim o comprimento dela. */
+  function fundir(bytes: Uint8Array) {
+    if (postoDe(bytes, 0, bytes.length) !== NENHUM) return [0, bytes.length];
+    const cortes = Array.from({ length: bytes.length + 1 }, (_, i) => i);
+    /** O posto do token que sairia de juntar o que começa num corte com o seguinte. */
+    const juntos = (i: number) =>
+      i + 2 < cortes.length ? postoDe(bytes, cortes[i], cortes[i + 2]) : NENHUM;
+    const postos = cortes.map((_, i) => juntos(i));
     for (;;) {
-      let menor = Infinity;
-      let onde = -1;
-      for (let i = 0; i < partes.length - 1; i++) {
-        const posto = postos.get(partes[i] + partes[i + 1]);
-        if (posto !== undefined && posto < menor) {
-          menor = posto;
-          onde = i;
-        }
-      }
-      if (onde < 0) return partes;
-      partes.splice(onde, 2, partes[onde] + partes[onde + 1]);
+      let onde = 0;
+      for (let i = 1; i < postos.length; i++) if (postos[i] < postos[onde]) onde = i;
+      if (postos[onde] === NENHUM) return cortes;
+      cortes.splice(onde + 1, 1);
+      postos.splice(onde + 1, 1);
+      postos[onde] = juntos(onde);
+      if (onde > 0) postos[onde - 1] = juntos(onde - 1);
     }
   }
 
-  const numero = (token: string) => postos.get(token) as number;
-
   return {
-    codificar(texto) {
-      const ids = [];
-      for (const palavra of texto.match(padrao) ?? []) {
-        for (const token of fundir(paraBytes(palavra))) ids.push(numero(token));
-      }
-      return ids;
-    },
-
-    contar(texto) {
-      let total = 0;
-      for (const palavra of texto.match(padrao) ?? []) total += fundir(paraBytes(palavra)).length;
-      return total;
-    },
-
     /**
      * Tokens agrupados até fechar um caractere. Um emoji partido em dois tokens
      * sai como um pedaço só que custou dois.
      */
     pedacos(texto) {
       const saida: Pedaco[] = [];
-      for (const palavra of texto.match(padrao) ?? []) {
-        let bytes = '';
+      for (const palavra of texto.match(CORTE) ?? []) {
+        const bytes = codificador.encode(palavra);
+        const cortes = fundir(bytes);
         let ids: number[] = [];
-        for (const token of fundir(paraBytes(palavra))) {
-          bytes += token;
-          ids.push(numero(token));
-          const pronto = paraTexto(bytes);
-          if (pronto === null) continue;
-          saida.push({ texto: pronto, ids });
-          bytes = '';
+        /** Até onde da palavra já saiu, e até onde vai o que está para sair. */
+        let inicio = 0;
+        let fim = 0;
+        for (let i = 1; i < cortes.length; i++) {
+          ids.push(postoDe(bytes, cortes[i - 1], cortes[i]));
+          for (let b = cortes[i - 1]; b < cortes[i]; b++) fim += unidadesDe(bytes[b]);
+          if (cortes[i] < bytes.length && continua(bytes[cortes[i]])) continue;
+          saida.push({ texto: palavra.slice(inicio, fim), ids });
+          inicio = fim;
           ids = [];
         }
       }
       return saida;
     },
   };
+}
+
+/** O byte está no meio de um caractere, e não no começo. */
+const continua = (byte: number) => (byte & 0xc0) === 0x80;
+
+/** Quantas posições de uma string do JavaScript ocupa o caractere que começa neste byte. */
+function unidadesDe(byte: number) {
+  if (continua(byte)) return 0;
+  return byte >= 0xf0 ? 2 : 1;
 }

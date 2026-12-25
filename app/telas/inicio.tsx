@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { LIMITE_NOME } from '../../jogo/regras.ts';
 import { limparCodigo } from '../../jogo/texto.ts';
-import { Alerta, Icone, useFocoInicial } from '../componentes/basicos.tsx';
+import { Alerta, Icone, ImagemDoTema, Sinal, useFocoInicial } from '../componentes/basicos.tsx';
 import { Pontuacao } from '../componentes/regras.tsx';
+import { ASSINATURA } from '../imagens.ts';
 import { indice } from '../texto.ts';
 import type { Estado } from '../estado.ts';
 import type { Loja } from '../loja.ts';
@@ -134,8 +135,7 @@ export function TelaInicio({
     <div class="av-app inicio">
       <main class="inicio__corpo">
         <header class="inicio__marca">
-          <img class="av-so-escuro" src="img/marca-escuro.svg" alt="" width="56" height="56" />
-          <img class="av-so-claro" src="img/marca-claro.svg" alt="" width="56" height="56" />
+          <Sinal lado={56} />
           <h1 ref={titulo} tabindex={-1}>
             turing & turning<span class="sinal">.</span>
           </h1>
@@ -329,18 +329,7 @@ export function TelaInicio({
       </main>
 
       <footer class="inicio__rodape">
-        <img
-          class="av-so-escuro"
-          src="img/assinatura-escuro.svg"
-          alt="joão pedro gonçalves"
-          height="20"
-        />
-        <img
-          class="av-so-claro"
-          src="img/assinatura-claro.svg"
-          alt="joão pedro gonçalves"
-          height="20"
-        />
+        <ImagemDoTema de={ASSINATURA} alt="joão pedro gonçalves" height={20} />
         {botaoTema}
       </footer>
     </div>

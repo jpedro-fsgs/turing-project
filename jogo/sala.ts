@@ -606,6 +606,7 @@ export class Sala {
     const todos = [...this.#jogadores.values()];
     return {
       tipo: 'sala',
+      agora: this.#relogio.agora(),
       sala: {
         codigo: this.codigo,
         eu: id,

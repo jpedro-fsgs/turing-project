@@ -209,8 +209,8 @@ test('a conversa vai até a fala mais nova, e cada mensagem é lida uma vez só'
     await expect(mensagens(ana)).toHaveCount(10 * fala);
     await expect(ana.getByRole('heading', { name: `Fala ${fala}`, exact: true })).toBeInViewport();
   }
-  // A página guarda só as últimas, e cada uma das 27 dos outros foi lida uma vez.
-  await expect(ana.getByRole('log').locator('p')).toHaveCount(20);
+  // Cada uma das 27 mensagens dos outros entrou ali uma vez.
+  await expect(ana.getByRole('log').locator('p')).toHaveCount(27);
   const lidas = JSON.parse(
     String(await ana.locator('body').getAttribute('data-lidas')),
   ) as string[];
@@ -421,6 +421,9 @@ test('quem manda apaga uma mensagem ou tira alguém, sem saber quem é', async (
   await apagar.click();
   await expect(janela).toContainText('mensagem apagada por quem comanda a sala');
   await expect(apagar).toHaveCount(0);
+  // Some também do que ficou guardado para o leitor de tela.
+  await expect(ana.locator('[role=log]')).toContainText(`${nome}: mensagem apagada`);
+  await expect(ana.locator('[role=log]')).not.toContainText('da pessoa 1');
   await janela.getByRole('button', { name: 'Tirar da sala' }).click();
   await expect(janela).toBeHidden();
   await outros[0].tipo('fora');

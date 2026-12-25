@@ -168,8 +168,8 @@ Tudo se ajusta no `.env`:
 `npm run demo` junta em `dist/demo/` uma página que roda inteira no navegador,
 só com o treino. Qualquer hospedagem de arquivos serve. Publicada como artifact no
 claude.ai, a IA é o Claude de quem abriu a página, pelo plano da pessoa e com a
-permissão dela. Em outro lugar, usa frases prontas. O vocabulário do tokenizador,
-de 2 MB, vem do jsDelivr ou do unpkg.
+permissão dela. Em outro lugar, usa frases prontas. O vocabulário do tokenizador, de
+1,6 MB, vai na mesma pasta.
 
 ## A IA
 
@@ -293,6 +293,7 @@ npm test             # PARTIDAS=500 npm test joga uma bateria maior
 npm run tipos        # confere os tipos
 npm run lint         # confere o código e a formatação
 npm run navegador    # partidas em Chromium, Firefox e WebKit; antes, npx playwright install
+npm run desempenho   # mede servidor, rede e celular fraco, e reclama do que passar do limite
 npm run formatar     # arruma o código
 ```
 
@@ -308,7 +309,8 @@ o design system mudar, compare e copie de novo; o que é do jogo fica em `jogo.c
 
 A interface segue o design system Alvorada Apps, com as fontes Funnel Display,
 Geologica e Geist Mono, que vão junto com o jogo sob a licença SIL Open Font. O jogo usa
-[Preact](https://preactjs.com), [js-tiktoken](https://github.com/dqbd/tiktoken),
-[ws](https://github.com/websockets/ws) e o SDK da Anthropic. A referência mais
+[Preact](https://preactjs.com), [ws](https://github.com/websockets/ws), o SDK da
+Anthropic e o vocabulário do [tiktoken](https://github.com/openai/tiktoken), da OpenAI,
+tirado do pacote [js-tiktoken](https://github.com/dqbd/tiktoken). A referência mais
 próxima é *Human or Not*, da AI21 (2023), que era um contra um e sem gente
 imitando IA.

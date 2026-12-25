@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { criarDestinatario, criarRemetente } from '../jogo/correio.ts';
 import { FAIXA_ACERTO, OPCOES, minimoHumanos } from '../jogo/regras.ts';
 import { RelogioFalso } from '../jogo/relogio.ts';
 import { Recusa, Sala } from '../jogo/sala.ts';
@@ -7,7 +8,7 @@ import { sorteioComSemente } from '../jogo/sorteio.ts';
 import { sugerir } from '../jogo/sugestoes.ts';
 import { ESTADO_INICIAL, aplicar } from '../app/estado.ts';
 import { existe, tokenizador } from './apoio.ts';
-import type { Estado } from '../app/estado.ts';
+import type { Estado, PartidaNaTela } from '../app/estado.ts';
 import type { Registro } from '../jogo/registro.ts';
 import type {
   Config,
@@ -16,7 +17,6 @@ import type {
   MensagemServidor,
   MotivoFim,
   Sorteio,
-  VistaPartida,
 } from '../jogo/tipos.ts';
 
 /**
@@ -53,7 +53,14 @@ const LIXO: MensagemCrua[] = [
 ];
 
 /** Uma pessoa, a tela dela e o que ela pretende escrever. */
-interface Tela {
+/** As duas pontas de uma conexão que acabou de abrir, e a última vista que chegou por ela. */
+const conectar = (): {
+  escrever: ReturnType<typeof criarRemetente>;
+  ler: ReturnType<typeof criarDestinatario>;
+  vista: MensagemServidor | null;
+} => ({ escrever: criarRemetente(), ler: criarDestinatario(), vista: null });
+
+interface Tela extends ReturnType<typeof conectar> {
   id: string;
   ficha: string;
   nome: string;
@@ -96,7 +103,12 @@ async function jogar(semente: number) {
       procurarVazamento(tela, msg);
       conferirTela(tela, msg);
       if (msg.tipo === 'fora') tela.saiu = true;
-      tela.estado = aplicar(tela.estado, structuredClone(msg), relogio.agora());
+      const viagem = tela.escrever(msg);
+      const chegou = viagem === null ? tela.vista : tela.ler(viagem);
+      assert.deepEqual({ ...chegou, agora: 0 }, { ...msg, agora: 0 }, 'a mensagem mudou na viagem');
+      if (viagem === null || !chegou) return;
+      if (chegou.tipo === 'sala') tela.vista = chegou;
+      tela.estado = aplicar(tela.estado, chegou, relogio.agora());
       if (msg.tipo === 'sala' && msg.partida?.fase === 'fim') tela.fim = msg.partida.fim;
     },
   });
@@ -120,16 +132,16 @@ async function jogar(semente: number) {
   /** O que a tela montou com os tokens é o que o servidor mostra depois. */
   function conferirTela(tela: Tela, msg: MensagemServidor) {
     if (msg.tipo !== 'sala' || !msg.partida || msg.partida.fase === 'fim') return;
-    const antes = tela.estado.partida;
+    const { partida: antes, falas } = tela.estado;
     if (!antes || antes.rodada !== msg.partida.rodada || tela.caiu) return;
-    const i = antes.falas.length - 1;
+    const i = falas.length - 1;
     if (i < 0 || antes.fase === 'abertura') return;
     const agora = msg.partida.falas[i];
-    assert.equal(antes.falas[i].length, agora.length);
+    assert.equal(falas[i].length, agora.length);
     for (const [j, mensagem] of agora.entries()) {
       // Uma mensagem apagada muda no servidor, e a tela fica sabendo por aqui.
       if (mensagem.estado === 'removida') continue;
-      assert.deepEqual(antes.falas[i][j], mensagem, 'a tela divergiu do servidor');
+      assert.deepEqual(falas[i][j], mensagem, 'a tela divergiu do servidor');
     }
     assert.equal(new Set(msg.partida.outros).size, msg.partida.outros.length);
   }
@@ -139,6 +151,7 @@ async function jogar(semente: number) {
     const nome = `Apelido${telas.size}x`;
     const { id, ficha } = sala.entrar({ nome });
     telas.set(id, {
+      ...conectar(),
       id,
       ficha,
       nome,
@@ -170,7 +183,7 @@ async function jogar(semente: number) {
   };
 
   /** Quem comanda mexe com nomes que não sabe de quem são. */
-  function comandar(id: string, partida: VistaPartida) {
+  function comandar(id: string, partida: PartidaNaTela) {
     const nele = { rodada: partida.rodada, quem: s.escolher([...partida.outros, 'voce']) };
     if (s.chance(0.004)) mandar(id, { tipo: 'apagar', ...nele, fala: s.inteiro(1, 3) });
     if (s.chance(0.001)) mandar(id, { tipo: 'tirar', ...nele });
@@ -191,6 +204,7 @@ async function jogar(semente: number) {
         sala.entrar({ ficha: tela.ficha, nome: tela.nome });
         tela.caiu = false;
         tela.estado = ESTADO_INICIAL;
+        Object.assign(tela, conectar());
       }
       return;
     }

@@ -1,4 +1,5 @@
 import { WebSocket } from 'ws';
+import { criarRemetente } from '../jogo/correio.ts';
 import { CODIGO } from '../jogo/regras.ts';
 import { Recusa, Sala } from '../jogo/sala.ts';
 import { sortearCodigo } from '../jogo/sorteio.ts';
@@ -40,7 +41,7 @@ interface CasaDasSalas {
 export class Salas {
   readonly #salas = new Map<string, Sala>();
   /** Conexão atual de cada jogador. */
-  readonly #conexoes = new Map<string, WebSocket>();
+  readonly #conexoes = new Map<string, Conexao>();
   #fechando = false;
   readonly #o: CasaDasSalas;
 
@@ -71,6 +72,7 @@ export class Salas {
 
   /** @param endereco de onde vem, ou null se não dá para saber */
   atender(ws: WebSocket, endereco: string | null) {
+    const conexao = new Conexao(ws);
     let sala: Sala | null = null;
     let id = '';
     let creditos: number = RITMO.reserva;
@@ -92,11 +94,11 @@ export class Salas {
         return;
       }
       if (msg.tipo === 'ping') {
-        mandar(ws, { tipo: 'pong' });
+        conexao.mandar({ tipo: 'pong' });
         return;
       }
       try {
-        if (sala && this.#conexoes.get(id) === ws) {
+        if (sala && this.#conexoes.get(id) === conexao) {
           sala.tratar(id, msg);
           return;
         }
@@ -105,13 +107,13 @@ export class Salas {
         ({ sala, id } = entrou);
         // A mesma pessoa em outra aba: a mais nova fica com o lugar.
         const antiga = this.#conexoes.get(id);
-        this.#conexoes.set(id, ws);
-        if (antiga && antiga !== ws) antiga.close(4001, 'aberto em outra aba');
-        mandar(ws, { tipo: 'ficha', codigo: sala.codigo, ficha: entrou.ficha });
+        this.#conexoes.set(id, conexao);
+        if (antiga !== conexao) antiga?.ws.close(4001, 'aberto em outra aba');
+        conexao.mandar({ tipo: 'ficha', codigo: sala.codigo, ficha: entrou.ficha });
         if (msg.tipo === 'treinar') sala.prepararTreino(id);
       } catch (erro) {
         if (erro instanceof Recusa) {
-          mandar(ws, { tipo: 'erro', codigo: erro.codigo, mensagem: erro.message });
+          conexao.mandar({ tipo: 'erro', codigo: erro.codigo, mensagem: erro.message });
           return;
         }
         // Defeito nosso: derruba só esta conexão, e não as outras salas.
@@ -121,7 +123,7 @@ export class Salas {
     });
 
     ws.on('close', () => {
-      if (!sala || this.#conexoes.get(id) !== ws) return;
+      if (!sala || this.#conexoes.get(id) !== conexao) return;
       this.#conexoes.delete(id);
       sala.desconectar(id);
     });
@@ -227,9 +229,7 @@ export class Salas {
       fechando: () => this.#fechando,
       aoFalhar: (erro) => avisar(`Defeito na sala ${codigo}: ${detalhar(erro)}`),
       enviar: (id, msg) => {
-        const ws = this.#conexoes.get(id);
-        if (!ws) return;
-        mandar(ws, msg);
+        this.#conexoes.get(id)?.mandar(msg);
         if (msg.tipo === 'fora') this.#conexoes.delete(id);
       },
       aoFechar: () => {
@@ -242,11 +242,25 @@ export class Salas {
   }
 }
 
-function mandar(ws: WebSocket, msg: MensagemServidor) {
-  if (ws.readyState !== WebSocket.OPEN) return;
-  // Quem não lê o que recebe não pode acumular memória aqui.
-  if (ws.bufferedAmount > FILA_MAXIMA) ws.terminate();
-  else ws.send(JSON.stringify(msg));
+/** Um WebSocket e o que já foi dito por ele. */
+class Conexao {
+  readonly ws: WebSocket;
+  readonly #escrever = criarRemetente();
+
+  constructor(ws: WebSocket) {
+    this.ws = ws;
+  }
+
+  mandar(msg: MensagemServidor) {
+    if (this.ws.readyState !== WebSocket.OPEN) return;
+    // Quem não lê o que recebe não pode acumular memória aqui.
+    if (this.ws.bufferedAmount > FILA_MAXIMA) {
+      this.ws.terminate();
+      return;
+    }
+    const texto = this.#escrever(msg);
+    if (texto !== null) this.ws.send(texto);
+  }
 }
 
 /** Para o log: um defeito nosso interessa com o caminho até ele. */

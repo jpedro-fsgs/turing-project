@@ -992,9 +992,8 @@ export class Partida {
    */
   traduzirLote(id: IdJogador, lote: readonly Publicacao[]): PublicacaoVista[] {
     const mapa = this.#mapaDe(id);
-    const posicao = new Map(mapa.ordem.map((outro, i) => [outro, i]));
     return [...lote]
-      .sort((a, b) => (posicao.get(a.autor) ?? -1) - (posicao.get(b.autor) ?? -1))
+      .sort((a, b) => mapa.ordem.indexOf(a.autor) - mapa.ordem.indexOf(b.autor))
       .map((p) => {
         const autor = verComo(mapa, id, p.autor);
         return 'fim' in p
@@ -1030,7 +1029,6 @@ export class Partida {
     const visiveis = this.fase === 'escrita' ? falas.slice(0, -1) : falas;
     return {
       fase: this.fase,
-      agora: this.#relogio.agora(),
       inicioEm: this.#inicioEm,
       fimEm: this.#fimEm,
       config: this.#config,

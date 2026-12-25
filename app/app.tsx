@@ -46,7 +46,7 @@ function App({ loja, convite, memoria, tema: temaInicial, soTreino }: Casa) {
     setTema(novo);
   };
   const botaoTema = temaInicial && <BotaoTema tema={tema} trocarTema={trocarTema} />;
-  const { sala, partida } = loja.jogo;
+  const { sala, partida, saldo } = loja.jogo;
 
   if (loja.rede === 'outra-aba') return <OutraAba loja={loja} />;
   if (!sala) {
@@ -64,9 +64,10 @@ function App({ loja, convite, memoria, tema: temaInicial, soTreino }: Casa) {
   }
 
   const acabou = partida?.fase === 'fim';
+  const jogando = partida !== null && !acabou;
   const noPlacar = acabou && fechado !== partida.inicioEm;
   // Quem está na plateia sai sem perder nada.
-  const joga = partida !== null && !acabou && partida.papel !== 'plateia';
+  const joga = jogando && partida.papel !== 'plateia';
   const aviso = soTreino
     ? 'O treino acaba aqui, sem placar.'
     : 'A partida segue sem você. Se voltar pelo convite, você entra na plateia.';
@@ -76,9 +77,19 @@ function App({ loja, convite, memoria, tema: temaInicial, soTreino }: Casa) {
       botaoTema={botaoTema}
       sair={joga ? 'Sair da partida' : 'Sair da sala'}
       aviso={joga ? aviso : undefined}
-      lateral={<LateralDaPartida loja={loja} soTreino={soTreino} />}
+      lateral={
+        jogando && (
+          <LateralDaPartida
+            loja={loja}
+            sala={sala}
+            partida={partida}
+            saldo={saldo}
+            soTreino={soTreino}
+          />
+        )
+      }
     >
-      {partida !== null && !acabou ? (
+      {jogando ? (
         <TelaPartida loja={loja} />
       ) : noPlacar ? (
         <TelaFim loja={loja} voltarASala={() => setFechado(partida.inicioEm)} />

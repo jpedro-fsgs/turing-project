@@ -1,25 +1,28 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { nomeDa } from '../../jogo/identidades.ts';
 import { Alerta, Avatar, Chave, Cronometro, Horizonte, Pergunta } from '../componentes/basicos.tsx';
 import { CartasDeVoto, CartasViradas } from '../componentes/cartas.tsx';
 import { Conversa } from '../componentes/conversa.tsx';
 import { Escrita } from '../componentes/escrita.tsx';
+import { lembrar } from '../componentes/lembrar.tsx';
 import { Moderar } from '../componentes/moderar.tsx';
 import { Passadas } from '../componentes/passadas.tsx';
 import { contarRevelacao, contarRodada, explicarPontos } from '../rodada.ts';
 import { contar, indice } from '../texto.ts';
-import type { Autor, Escolha, Revelacao, VistaPartida } from '../../jogo/tipos.ts';
+import type { Autor, Escolha, Revelacao, VistaSala } from '../../jogo/tipos.ts';
+import type { PartidaNaTela } from '../estado.ts';
 import type { Loja } from '../loja.ts';
 
 export function TelaPartida({ loja }: { loja: Loja }) {
-  const partida = loja.jogo.partida as VistaPartida;
+  const { falas, passadas, sala } = loja.jogo;
+  const partida = loja.jogo.partida as PartidaNaTela;
   const { fase, rodada, pergunta, revelacao } = partida;
   const [escolha, setEscolha] = useState(partida.voto);
   /** De quem são as mensagens abertas para apagar. O nome só vale na rodada em que foi visto. */
   const [moderando, setModerando] = useState<{ rodada: number; quem: Autor } | null>(null);
-  const moderar = loja.jogo.sala?.modera
-    ? (quem: Autor) => setModerando({ rodada, quem })
-    : undefined;
+  const abrirMensagens = useCallback((quem: Autor) => setModerando({ rodada, quem }), [rodada]);
+  const moderar = sala?.modera ? abrirMensagens : undefined;
+  const anteriores = useMemo(() => passadas.filter((r) => r.numero < rodada), [passadas, rodada]);
   const titulo = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
@@ -38,7 +41,7 @@ export function TelaPartida({ loja }: { loja: Loja }) {
           <p class="rodada__conta">{contarRodada(partida)}</p>
           <h1 class="titulo-pagina">{pergunta ?? 'Conversa livre'}</h1>
         </header>
-        <Passadas passadas={loja.jogo.passadas.filter((r) => r.numero < rodada)} />
+        <Passadas passadas={anteriores} />
         {comCartas && (
           <h2 ref={titulo} tabindex={-1} class="titulo-secao rodada__virada">
             {revelacao
@@ -49,16 +52,17 @@ export function TelaPartida({ loja }: { loja: Loja }) {
           </h2>
         )}
         {revelacao ? (
-          <CartasViradas partida={partida} revelacao={revelacao} moderar={moderar} />
+          <CartasViradas partida={partida} falas={falas} revelacao={revelacao} moderar={moderar} />
         ) : fase === 'votacao' ? (
           <CartasDeVoto
             partida={partida}
+            falas={falas}
             escolha={escolha}
             escolher={setEscolha}
             moderar={moderar}
           />
         ) : (
-          <Conversa partida={partida} moderar={moderar} />
+          <Conversa partida={partida} falas={falas} moderar={moderar} />
         )}
       </main>
       <section class="painel" aria-label={NOME_DO_PAINEL[fase] ?? 'Sua mensagem'}>
@@ -74,7 +78,8 @@ export function TelaPartida({ loja }: { loja: Loja }) {
       {moderando?.rodada === rodada && (
         <Moderar
           loja={loja}
-          partida={partida}
+          rodada={rodada}
+          falas={falas}
           quem={moderando.quem}
           aoFechar={() => setModerando(null)}
         />
@@ -83,13 +88,13 @@ export function TelaPartida({ loja }: { loja: Loja }) {
   );
 }
 
-const NOME_DO_PAINEL: Partial<Record<VistaPartida['fase'], string>> = Object.freeze({
+const NOME_DO_PAINEL: Partial<Record<PartidaNaTela['fase'], string>> = Object.freeze({
   votacao: 'Seu voto',
   revelacao: 'Seus pontos',
 });
 
 /** Em que ponto da rodada se está. */
-function Etapas({ partida }: { partida: VistaPartida }) {
+const Etapas = lembrar(function Etapas({ partida }: { partida: PartidaNaTela }) {
   const { fase, fala, config } = partida;
   const nomes = [
     ...Array.from({ length: config.falas }, (_, i) =>
@@ -118,7 +123,7 @@ function Etapas({ partida }: { partida: VistaPartida }) {
       ))}
     </ol>
   );
-}
+});
 
 /** O que cabe à pessoa fazer agora. */
 function Painel({
@@ -127,14 +132,25 @@ function Painel({
   escolha,
 }: {
   loja: Loja;
-  partida: VistaPartida;
+  partida: PartidaNaTela;
   escolha: Escolha | null;
 }) {
   const { fase, papel, revelacao } = partida;
   if (papel !== 'plateia') {
     if (fase === 'votacao') return <Voto loja={loja} partida={partida} escolha={escolha} />;
     if (revelacao) return <Pontos loja={loja} partida={partida} revelacao={revelacao} />;
-    if (papel === 'escreve') return <Escrita loja={loja} partida={partida} />;
+    if (papel === 'escreve') {
+      const { rascunho, saldo, deslocamento } = loja.jogo;
+      return (
+        <Escrita
+          loja={loja}
+          partida={partida}
+          rascunho={rascunho}
+          saldo={saldo}
+          deslocamento={deslocamento}
+        />
+      );
+    }
   }
   const [titulo, texto] = SEM_ESCREVER[papel];
   return (
@@ -164,7 +180,7 @@ function Voto({
   escolha,
 }: {
   loja: Loja;
-  partida: VistaPartida;
+  partida: PartidaNaTela;
   escolha: Escolha | null;
 }) {
   const { voto, podeVotar, votaram, votantes, fimEm } = partida;
@@ -216,7 +232,7 @@ function Pontos({
   revelacao,
 }: {
   loja: Loja;
-  partida: VistaPartida;
+  partida: PartidaNaTela;
   revelacao: Revelacao;
 }) {
   const { pontos, continuou } = revelacao;
@@ -248,9 +264,19 @@ function Pontos({
 }
 
 /** O que a barra lateral conta durante a partida. */
-export function LateralDaPartida({ loja, soTreino }: { loja: Loja; soTreino?: string }) {
-  const { partida, saldo, sala } = loja.jogo;
-  if (!partida || partida.fase === 'fim') return null;
+export const LateralDaPartida = lembrar(function LateralDaPartida({
+  loja,
+  sala,
+  partida,
+  saldo,
+  soTreino,
+}: {
+  loja: Loja;
+  sala: VistaSala;
+  partida: PartidaNaTela;
+  saldo: number;
+  soTreino?: string;
+}) {
   const { rodada, pontos, outros, papel, config } = partida;
   return (
     <>
@@ -290,10 +316,10 @@ export function LateralDaPartida({ loja, soTreino }: { loja: Loja; soTreino?: st
           </li>
         )}
       </ul>
-      {sala?.comando && <Comando loja={loja} trancada={sala.trancada} soTreino={soTreino} />}
+      {sala.comando && <Comando loja={loja} trancada={sala.trancada} soTreino={soTreino} />}
     </>
   );
-}
+});
 
 /** O que quem comanda a sala faz com a partida andando. */
 function Comando({

@@ -3,9 +3,12 @@ import test from 'node:test';
 import { Tiktoken } from 'js-tiktoken/lite';
 import o200k from 'js-tiktoken/ranks/o200k_base';
 import { sorteioComSemente } from '../jogo/sorteio.ts';
-import { tokenizador } from './apoio.ts';
+import { CORTE } from '../jogo/tokenizador.ts';
+import { idsDe, tokenizador } from './apoio.ts';
 
 const referencia = new Tiktoken(o200k);
+const idsDoPacote = (texto: string) => referencia.encode(texto, [], []);
+
 const FRASES = [
   '',
   ' ',
@@ -23,30 +26,25 @@ const FRASES = [
 ];
 
 test('os tokens são os mesmos do js-tiktoken', () => {
-  for (const frase of FRASES) {
-    assert.deepEqual(tokenizador.codificar(frase), referencia.encode(frase, [], []), frase);
-    assert.equal(tokenizador.contar(frase), referencia.encode(frase, [], []).length, frase);
-  }
+  assert.equal(CORTE.source, new RegExp(o200k.pat_str, 'u').source);
+  for (const frase of FRASES) assert.deepEqual(idsDe(frase), idsDoPacote(frase), frase);
 });
 
 test('texto sorteado também bate com o js-tiktoken', () => {
   const s = sorteioComSemente(7);
-  const letras = Array.from('aeiouãçéíõsrmtnlpd  ,.!?@#0123 ABCÀÉ👍🏽🫠kq-/\'"');
+  const letras = Array.from('aeiouãçéíõsrmtnlpd  ,.!?@#0123 ABCÀÉ👍🏽🫠kq-/\'"語ру\u0301\u200d');
   for (let i = 0; i < 400; i++) {
     const frase = Array.from({ length: s.inteiro(1, 60) }, () => s.escolher(letras)).join('');
-    assert.deepEqual(tokenizador.codificar(frase), referencia.encode(frase, [], []), frase);
+    assert.deepEqual(idsDe(frase), idsDoPacote(frase), frase);
   }
 });
 
 test('os pedaços remontam o texto e nunca partem um caractere', () => {
-  for (const frase of FRASES) {
-    const pedacos = tokenizador.pedacos(frase);
-    assert.equal(pedacos.map((p) => p.texto).join(''), frase);
-    assert.deepEqual(
-      pedacos.flatMap((p) => p.ids),
-      tokenizador.codificar(frase),
-    );
-    for (const p of pedacos) assert.ok(!p.texto.includes('\ufffd'), frase);
+  // Metade de um emoji não deveria chegar aqui, mas se chegar conta como um caractere.
+  for (const frase of [...FRASES, 'meio \ud83e emoji']) {
+    const pedacos = tokenizador.pedacos(frase).map((p) => p.texto);
+    assert.equal(pedacos.join(''), frase);
+    assert.deepEqual(pedacos.flatMap((p) => Array.from(p)).join(), Array.from(frase).join(), frase);
   }
 });
 
@@ -61,6 +59,6 @@ test('português gasta mais tokens por palavra que inglês no mesmo recado', () 
     'Vale ressaltar que a solidão é uma experiência intrinsecamente humana e multifacetada';
   const en =
     'It is worth noting that loneliness is an intrinsically human and multifaceted experience';
-  const porPalavra = (t: string) => tokenizador.contar(t) / t.split(' ').length;
+  const porPalavra = (t: string) => idsDe(t).length / t.split(' ').length;
   assert.ok(porPalavra(pt) > porPalavra(en));
 });

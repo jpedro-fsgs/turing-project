@@ -97,7 +97,6 @@ export interface Pedaco {
 
 export interface Tokenizador {
   pedacos(texto: string): Pedaco[];
-  contar(texto: string): number;
 }
 
 /** Trecho de mensagem com o jogador real, como o servidor guarda. */
@@ -399,7 +398,6 @@ export interface Fim {
 /** A partida como um participante a enxerga. Nunca leva id nem nome real antes do fim. */
 export interface VistaPartida {
   fase: Fase;
-  agora: number;
   inicioEm: number;
   fimEm: number | null;
   config: Config;
@@ -489,7 +487,8 @@ export type MensagemCrua = Record<string, unknown>;
 /** O que o servidor manda. */
 export type MensagemServidor =
   | { tipo: 'ficha'; codigo: string; ficha: string }
-  | { tipo: 'sala'; sala: VistaSala; partida: VistaPartida | null }
+  /** `agora` é a hora do servidor, para a página acertar o relógio dela. */
+  | { tipo: 'sala'; agora: number; sala: VistaSala; partida: VistaPartida | null }
   /** Chega quando uma rodada acaba, e de novo para quem recarrega a página. */
   | { tipo: 'passadas'; rodadas: RodadaPassada[] }
   | { tipo: 'tokens'; itens: PublicacaoVista[] }

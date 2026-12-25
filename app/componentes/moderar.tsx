@@ -1,7 +1,8 @@
 import { nomeDa } from '../../jogo/identidades.ts';
 import { Icone, Janela } from './basicos.tsx';
 import { Corpo } from './mensagem.tsx';
-import type { Autor, Identidade, VistaPartida } from '../../jogo/tipos.ts';
+import type { Autor, Identidade } from '../../jogo/tipos.ts';
+import type { Estado } from '../estado.ts';
 import type { Loja } from '../loja.ts';
 
 /** O botão que abre as mensagens de alguém para quem comanda a sala. */
@@ -24,16 +25,17 @@ export function BotaoModerar({ quem, abrir }: { quem: Autor; abrir: (quem: Autor
 /** O que quem comanda pode fazer com alguém no meio da partida, sem saber quem é. */
 export function Moderar({
   loja,
-  partida,
+  rodada,
+  falas,
   quem,
   aoFechar,
 }: {
   loja: Loja;
-  partida: VistaPartida;
+  rodada: number;
+  falas: Estado['falas'];
   quem: Autor;
   aoFechar: () => void;
 }) {
-  const { rodada, falas } = partida;
   const dele = falas.flatMap((fala, i) =>
     fala.filter((m) => m.autor === quem).map((m) => ({ m, numero: i + 1 })),
   );

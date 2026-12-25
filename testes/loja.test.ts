@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import test from 'node:test';
+import { criarDestinatario } from '../jogo/correio.ts';
 import { RelogioFalso } from '../jogo/relogio.ts';
 import { sorteioComSemente } from '../jogo/sorteio.ts';
 import { ESTADO_INICIAL, aplicar } from '../app/estado.ts';
@@ -29,6 +30,7 @@ class Ponta extends EventEmitter {
   readyState = 1;
   bufferedAmount = 0;
   readonly #avisos: Avisos;
+  readonly #ler = criarDestinatario();
 
   constructor(avisos: Avisos) {
     super();
@@ -36,7 +38,7 @@ class Ponta extends EventEmitter {
   }
 
   send(texto: string) {
-    queueMicrotask(() => this.#avisos.aoReceber(JSON.parse(texto) as MensagemServidor));
+    queueMicrotask(() => this.#avisos.aoReceber(this.#ler(texto)));
   }
 
   close(codigo: number) {

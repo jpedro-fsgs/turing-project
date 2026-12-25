@@ -10,15 +10,15 @@ import type {
   LinhaPlacar,
   MensagemAberta,
   RodadaAberta,
-  VistaPartida,
   VistaSala,
 } from '../../jogo/tipos.ts';
+import type { PartidaNaTela } from '../estado.ts';
 import type { Loja } from '../loja.ts';
 
 export function TelaFim({ loja, voltarASala }: { loja: Loja; voltarASala: () => void }) {
   const { erro } = loja.jogo;
   const sala = loja.jogo.sala as VistaSala;
-  const partida = loja.jogo.partida as VistaPartida;
+  const partida = loja.jogo.partida as PartidaNaTela;
   const fim = partida.fim as Fim;
   const { comando, fechando } = sala;
   const resumo = resumir(fim, comando);

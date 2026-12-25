@@ -1,4 +1,4 @@
-import type { MensagemServidor } from '../jogo/tipos.ts';
+import { criarDestinatario } from '../jogo/correio.ts';
 import type { Avisos, Canal } from './loja.ts';
 
 const INTERVALO = 20_000;
@@ -13,6 +13,7 @@ export function abrirWebSocket({ aoAbrir, aoReceber, aoFechar }: Avisos): Canal 
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
   url.search = '';
   const ws = new WebSocket(url);
+  const ler = criarDestinatario();
   let acabou = false;
   let prazo: ReturnType<typeof setTimeout> | undefined;
 
@@ -37,7 +38,7 @@ export function abrirWebSocket({ aoAbrir, aoReceber, aoFechar }: Avisos): Canal 
   ws.addEventListener('message', (e) => {
     clearTimeout(prazo);
     prazo = undefined;
-    const msg = JSON.parse(String(e.data)) as MensagemServidor;
+    const msg = ler(String(e.data));
     if (!acabou && msg.tipo !== 'pong') aoReceber(msg);
   });
   ws.addEventListener('close', (e) => acabar(e.code));

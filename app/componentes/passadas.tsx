@@ -4,6 +4,7 @@ import { contarPassada } from '../rodada.ts';
 import { contar } from '../texto.ts';
 import { Abas } from './abas.tsx';
 import { Avatar } from './basicos.tsx';
+import { lembrar } from './lembrar.tsx';
 import { Corpo } from './mensagem.tsx';
 import type { RodadaPassada } from '../../jogo/tipos.ts';
 
@@ -12,7 +13,7 @@ import type { RodadaPassada } from '../../jogo/tipos.ts';
  * rodada, e o jeito de escrever não: é o que serve para achar a IA, e também
  * para se passar por ela.
  */
-export function Passadas({ passadas }: { passadas: RodadaPassada[] }) {
+export const Passadas = lembrar(function Passadas({ passadas }: { passadas: RodadaPassada[] }) {
   /** A que a pessoa escolheu ver. Sem escolha, a mais recente. */
   const [escolhida, setEscolhida] = useState<number | null>(null);
   if (passadas.length === 0) return null;
@@ -40,7 +41,7 @@ export function Passadas({ passadas }: { passadas: RodadaPassada[] }) {
       </div>
     </details>
   );
-}
+});
 
 function Passada({ r }: { r: RodadaPassada }) {
   const votos = new Map(r.recebidos.map((x) => [x.autor, x.votos]));

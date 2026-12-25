@@ -47,6 +47,8 @@ export class Fala {
   readonly #mapa: MapaObservador;
   readonly #tokenizador: Tokenizador;
   readonly #normalizar: boolean;
+  /** Os cortes de um rascunho. A conta só é refeita quando o texto muda. */
+  #cortes: { texto: string; unidades: Unidade[] } = { texto: '', unidades: [] };
 
   constructor({
     autor,
@@ -144,8 +146,11 @@ export class Fala {
     if (this.publicado >= this.texto.trimEnd().length) return null;
     // Parte do texto inteiro para os tokens serem os mesmos de uma leitura só.
     // Se uma edição mudou os cortes e nenhum começa aqui, vale o que resta.
-    const alinhada = this.#unidades(0).find((u) => u.inicio === this.publicado);
-    return alinhada ?? this.#unidades(this.publicado)[0] ?? null;
+    if (this.#cortes.texto !== this.texto) {
+      this.#cortes = { texto: this.texto, unidades: this.#unidades(0) };
+    }
+    const alinhada = this.#cortes.unidades.find((u) => u.inicio === this.publicado);
+    return alinhada ?? this.#unidades(this.publicado)[0];
   }
 
   #unidades(de: number): Unidade[] {
