@@ -24,6 +24,10 @@ body {
 .av :is(ul, ol) {
   list-style: none;
 }
+/* O Safari 16 afasta 2 px de tudo em volta de um botão. */
+:where(.av) :is(button, select, textarea) {
+  margin: 0;
+}
 .av fieldset {
   min-width: 0;
   border: 0;

@@ -3,11 +3,9 @@ import { expect as esperar, test as base } from 'playwright/test';
 import { lerConfig } from '../../servidor/config.ts';
 import { subir } from '../../servidor/index.ts';
 import { relogioRapido } from '../apoio.ts';
+import { PRESSA, jogar, placar, rodada } from './depressa.ts';
 import { vigiar } from './mesa.ts';
 import type { BrowserContext, BrowserContextOptions, Locator, Page } from 'playwright/test';
-
-/** O relógio do servidor corre mais que o da parede, para a partida caber num teste. */
-const PRESSA = 5;
 
 interface Casa {
   /** Onde o servidor deste teste atende, com a barra no fim. */
@@ -42,35 +40,6 @@ const test = base.extend<Casa>({
     expect(problemas).toEqual([]);
   },
 });
-
-/** Joga com pressa até aparecer o que se espera: escreve sempre o mesmo, vota e segue adiante. */
-async function jogar(aba: Page, mensagem: string, destino: Locator) {
-  const campo = aba.locator('textarea:placeholder-shown:not([readonly])');
-  const cartas = aba.locator('fieldset.cartas:not(:has(:checked))');
-  const seguir = aba.getByRole('button', { name: /^(Continuar|Ver placar)$/ });
-  for (;;) {
-    await destino.or(campo).or(cartas).or(seguir).first().waitFor();
-    if (await destino.isVisible()) return;
-    // A rodada não espera o teste: o que estava na tela pode sumir antes do clique.
-    const logo = { timeout: 2_000 };
-    try {
-      if (await campo.isVisible()) {
-        await campo.fill(mensagem, logo);
-        await aba.getByRole('button', { name: /^Terminar/ }).click(logo);
-      } else if (await cartas.isVisible()) {
-        await cartas.getByRole('radio').first().check(logo);
-        await aba.getByRole('button', { name: /^Votar em/ }).click(logo);
-      } else {
-        await seguir.click(logo);
-      }
-    } catch (erro) {
-      if (!(erro instanceof Error && erro.name === 'TimeoutError')) throw erro;
-    }
-  }
-}
-
-const rodada = (aba: Page, numero: number) => aba.getByText(`Rodada ${numero} de `);
-const placar = (aba: Page) => aba.getByRole('heading', { name: 'Placar', exact: true });
 
 /** A rodada que passou está à mão, com o que a pessoa escreveu e quem era a IA. */
 async function conferirMemoria(aba: Page, mensagem: string) {

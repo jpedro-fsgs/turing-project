@@ -24,6 +24,8 @@
     "cobertura": "node --test --experimental-test-coverage --test-coverage-exclude=\"{testes,ferramentas,dist}/**\" --test-coverage-lines=99 --test-coverage-branches=96 --test-coverage-functions=97 \"testes/**/*.test.ts\"",
     "prenavegador": "npm run build",
     "navegador": "playwright test",
+    "prenavegador:antigos": "npm run build",
+    "navegador:antigos": "node --test --test-reporter=spec testes/antigos/antigos.ts",
     "precobertura:navegador": "npm run build",
     "cobertura:navegador": "node ferramentas/cobertura.ts",
     "predesempenho": "npm run build",
