@@ -5,7 +5,15 @@ import { pedirElenco, pedirMensagem, pedirVoto } from '../jogo/prompt.ts';
 import { CONFIG_PADRAO } from '../jogo/regras.ts';
 import { RelogioFalso } from '../jogo/relogio.ts';
 import { sorteioComSemente } from '../jogo/sorteio.ts';
-import { cerebroFixo, existe, humano, simulado, textoDe, tokenizador } from './apoio.ts';
+import {
+  cerebroFixo,
+  existe,
+  humano,
+  semDefeito,
+  simulado,
+  textoDe,
+  tokenizador,
+} from './apoio.ts';
 import type { Config, ContextoDoElenco, Elenco } from '../jogo/tipos.ts';
 
 /** Três pessoas, dois simulados e uma IA que guarda tudo o que lhe contam. */
@@ -31,6 +39,7 @@ function montar({
     elenco,
     aoMudar: () => {},
     aoPublicar: () => {},
+    aoFalhar: semDefeito,
   });
   /** Joga até a rodada pedida começar, com todas as pessoas escrevendo e votando. */
   const ate = async (rodada: number) => {

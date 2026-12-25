@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { after, before } from 'node:test';
@@ -24,6 +24,16 @@ const partida = (numero: string, dia: string, textos = ['oi']) =>
   }) as unknown as Registro;
 const arquivos = (pasta: string) => readdir(join(pasta, 'partidas'));
 const semFalha = (erro: unknown) => assert.fail(String(erro));
+
+/** A linha de comando, como quem cuida do servidor a usa. */
+const dados = (pasta: string, ...args: string[]) =>
+  new Promise<{ codigo: unknown; saida: string; erros: string }>((ok) => {
+    const cli = fileURLToPath(new URL('../servidor/dados.ts', import.meta.url));
+    const env = { ...process.env, PASTA_DADOS: pasta };
+    execFile(process.execPath, [cli, ...args], { env }, (erro, saida, erros) =>
+      ok({ codigo: erro?.code ?? 0, saida, erros }),
+    );
+  });
 
 test('cada partida é um arquivo, que só quem roda o servidor lê', async () => {
   const pasta = join(raiz, 'gravar');
@@ -49,6 +59,12 @@ test('cada partida é um arquivo, que só quem roda o servidor lê', async () =>
 
   const destino = join(raiz, 'juntas');
   assert.equal(await juntarPartidas(pasta, destino), 2);
+  const copia = join(raiz, 'juntas-pela-linha-de-comando');
+  const { codigo, saida } = await dados(pasta, 'juntar', copia);
+  assert.equal(codigo, 0);
+  assert.match(saida, /^2 partidas copiadas para .*juntas-pela-linha-de-comando\.\n/);
+  assert.deepEqual(await readdir(copia), ['mensagens.jsonl', 'partidas.jsonl']);
+
   const linhas = async (nome: string) =>
     (await readFile(join(destino, nome), 'utf8'))
       .trim()
@@ -79,17 +95,9 @@ test('apagar pelo número tira aquela partida, e só ela', async () => {
   assert.equal(await apagarPartida(pasta, 'BBBB-2222'), false);
   assert.equal(await apagarPartida(pasta, '../../etc'), false);
 
-  const dados = (...args: string[]) =>
-    new Promise<{ codigo: unknown; saida: string; erros: string }>((ok) => {
-      const cli = fileURLToPath(new URL('../servidor/dados.ts', import.meta.url));
-      const env = { ...process.env, PASTA_DADOS: pasta };
-      execFile(process.execPath, [cli, ...args], { env }, (erro, saida, erros) =>
-        ok({ codigo: erro?.code ?? 0, saida, erros }),
-      );
-    });
   const [certo, errado, uso] = [
-    await dados('apagar', ' k7qf-3mxd '),
-    ...(await Promise.all([dados('apagar', 'ZZZZ-9999'), dados()])),
+    await dados(pasta, 'apagar', ' k7qf-3mxd '),
+    ...(await Promise.all([dados(pasta, 'apagar', 'ZZZZ-9999'), dados(pasta)])),
   ];
   assert.deepEqual([certo.codigo, certo.saida], [0, 'Partida K7QF-3MXD apagada.\n']);
   assert.equal(errado.codigo, 1);
@@ -151,6 +159,17 @@ test('o pedaço que uma queda deixou some como uma partida inteira, e não estra
   );
 });
 
+test('sem partida nenhuma não há o que apagar nem juntar, e arquivo alheio não conta', async () => {
+  const pasta = join(raiz, 'nada');
+  const destino = join(raiz, 'juntas-de-nada');
+  assert.equal(await apagarPartida(pasta, 'K7QF-3MXD'), false);
+  assert.equal(await juntarPartidas(pasta, destino), 0);
+  await mkdir(join(pasta, 'partidas'), { recursive: true });
+  await writeFile(join(pasta, 'partidas', 'leia-me.txt'), 'nada disto é partida');
+  assert.equal(await juntarPartidas(pasta, destino), 0);
+  assert.equal(await readFile(join(destino, 'partidas.jsonl'), 'utf8'), '');
+});
+
 test('disco com problema vira aviso, e as partidas seguintes ainda são gravadas', async () => {
   const pasta = join(raiz, 'falha');
   const falhas: unknown[] = [];
@@ -166,4 +185,19 @@ test('disco com problema vira aviso, e as partidas seguintes ainda são gravadas
   await registro.fechar();
   assert.equal(falhas.length, 1);
   assert.deepEqual(await arquivos(pasta), ['2026-12-20_BBBB-2222.json']);
+});
+
+test('sem onde gravar, ou sem conseguir ler, a linha de comando diz isso', async () => {
+  const pasta = join(raiz, 'sem-leitura');
+  await mkdir(pasta);
+  // No lugar da pasta das partidas há outra coisa: não é o mesmo que não haver partidas.
+  await writeFile(join(pasta, 'partidas'), '');
+  const [nenhuma, ilegivel] = await Promise.all([
+    dados('nenhuma', 'apagar', 'K7QF-3MXD'),
+    dados(pasta, 'apagar', 'K7QF-3MXD'),
+  ]);
+  assert.equal(nenhuma.codigo, 1);
+  assert.match(nenhuma.erros, /este servidor não grava partidas/);
+  assert.equal(ilegivel.codigo, 1);
+  assert.match(ilegivel.erros, /ENOTDIR/);
 });

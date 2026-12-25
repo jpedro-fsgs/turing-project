@@ -1,6 +1,6 @@
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { Alerta, Marca } from './componentes/basicos.tsx';
+import { Marca, useFocoInicial } from './componentes/basicos.tsx';
 import { BotaoTema, Moldura } from './componentes/moldura.tsx';
 import { TelaFim } from './telas/fim.tsx';
 import { TelaInicio } from './telas/inicio.tsx';
@@ -104,14 +104,16 @@ function Voltando() {
 }
 
 function OutraAba({ loja }: { loja: Loja }) {
+  const titulo = useFocoInicial();
   return (
     <main class="av-app espera">
       <div class="av-topo__marca">
         <Marca />
       </div>
-      <Alerta tipo="aviso" titulo="O jogo está aberto em outra aba">
-        Cada pessoa joga em uma aba por vez.
-      </Alerta>
+      <h1 ref={titulo} tabindex={-1} class="titulo-pagina">
+        O jogo está aberto em outra aba
+      </h1>
+      <p class="apoio">Cada pessoa joga em uma aba por vez.</p>
       <button
         type="button"
         class="av-btn av-btn--primaria av-btn--g"

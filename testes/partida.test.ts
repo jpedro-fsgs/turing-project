@@ -4,10 +4,21 @@ import { Partida } from '../jogo/partida.ts';
 import { CONFIG_PADRAO, TEMPOS, tempoEscrita } from '../jogo/regras.ts';
 import { RelogioFalso } from '../jogo/relogio.ts';
 import { sorteioComSemente } from '../jogo/sorteio.ts';
-import { cerebroFixo, criatura, existe, humano, simulado, textoDe, tokenizador } from './apoio.ts';
+import {
+  cerebroFixo,
+  criatura,
+  existe,
+  humano,
+  semDefeito,
+  simulado,
+  textoDe,
+  tokenizador,
+} from './apoio.ts';
 import type {
   Cerebro,
   Config,
+  Contexto,
+  Escolha,
   Fase,
   Participante,
   Publicacao,
@@ -37,6 +48,7 @@ function montar({
     cerebroDe: () => cerebro,
     aoMudar: () => {},
     aoPublicar: (lote) => lotes.push(lote),
+    aoFalhar: semDefeito,
   });
   return { partida, relogio, lotes };
 }
@@ -464,6 +476,9 @@ test('eliminação: o voto de quem já saiu rende ponto, mas não decide', async
   assert.equal(m.partida.historico[0].eliminado, 'e');
   await m.relogio.ate(() => m.partida.vistaDe('a').rodada === 2);
   await escreverTodos(m, ['a', 'b', 'c', 'd']);
+  const antes = m.partida.vistaDe('a');
+  m.partida.tirar('e');
+  assert.deepEqual(m.partida.vistaDe('a'), antes, 'quem já saiu da mesa não sai de novo');
   await fase(m, 'votacao');
   for (const id of ['a', 'b', 'c', 'e']) votarEm(m, id, 'sou a IA');
   votarEm(m, 'd', 'mensagem de a');
@@ -541,6 +556,26 @@ test('resposta atrasada da IA não vaza para a fala seguinte', async () => {
   assert.deepEqual(
     segunda.flatMap((f) => f.trechos),
     [{ texto: 'resposta nova' }],
+  );
+});
+
+test('voto que chega depois da votação não conta em rodada nenhuma', async () => {
+  const pendentes: { ctx: Contexto; votar: (r: { voto: Escolha }) => void }[] = [];
+  const cerebro: Cerebro = {
+    ...cerebroFixo(),
+    votar: (ctx) => new Promise((votar) => pendentes.push({ ctx, votar })),
+  };
+  const m = montar({ cerebro });
+  m.partida.iniciar();
+  await fase(m, 'revelacao');
+  const [{ ctx, votar }] = pendentes;
+  votar({ voto: ctx.outros[0].identidade });
+  await m.relogio.ate(() => m.partida.vistaDe('a').rodada === 2 && m.partida.fase === 'votacao');
+  votar({ voto: ctx.outros[0].identidade });
+  await fase(m, 'revelacao');
+  assert.deepEqual(
+    m.partida.historico.map((r) => r.votos.size),
+    [0, 0],
   );
 });
 

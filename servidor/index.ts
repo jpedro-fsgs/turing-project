@@ -19,8 +19,9 @@ import { criarRegistro } from './registro.ts';
 import { Salas } from './salas.ts';
 import { mesmaSenha } from './senha.ts';
 import type { ConfigServidor } from './config.ts';
-import type { Relogio } from '../jogo/tipos.ts';
+import type { Relogio, Sorteio } from '../jogo/tipos.ts';
 
+/** De quanto em quanto tempo se pergunta a cada conexão se ela ainda está lá. */
 const BATIMENTO = 25_000;
 /** Depois da última partida ainda há um placar para ler. */
 const PLACAR = 60_000;
@@ -35,17 +36,21 @@ export async function subir(
     cliente,
     avisar = console.log,
     relogio = relogioReal,
+    sorteio = sorteioSeguro(),
     emObras = false,
+    batimento = BATIMENTO,
   }: {
     cliente?: Anthropic;
     avisar?: (texto: string) => void;
     relogio?: Relogio;
+    sorteio?: Sorteio;
     /** O site muda enquanto o servidor roda. */
     emObras?: boolean;
+    /** Em ms, e sempre pelo relógio de verdade: do outro lado há uma rede. */
+    batimento?: number;
   } = {},
 ) {
   const site = await Site.abrir({ recarrega: emObras });
-  const sorteio = sorteioSeguro();
   const tokenizador = criarTokenizador(o200k);
   const registro = config.pastaDados
     ? await criarRegistro({
@@ -149,7 +154,7 @@ export async function subir(
   });
 
   // Conexão que some sem avisar (celular sem sinal) só se nota perguntando.
-  const batimento = setInterval(() => {
+  const perguntar = setInterval(() => {
     for (const ws of wss.clients) {
       if (!vivos.has(ws)) {
         ws.terminate();
@@ -158,7 +163,7 @@ export async function subir(
       vivos.delete(ws);
       ws.ping();
     }
-  }, BATIMENTO);
+  }, batimento);
 
   await new Promise<void>((resolver, rejeitar) => {
     http.once('error', rejeitar);
@@ -169,7 +174,7 @@ export async function subir(
   const esperar = (ms: number) => new Promise<void>((resolver) => relogio.depois(ms, resolver));
 
   async function desligar() {
-    clearInterval(batimento);
+    clearInterval(perguntar);
     claude?.fechar();
     salas.fecharTodas();
     for (const ws of wss.clients) ws.close(1001, 'servidor desligando');

@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
 import { nomeDa } from '../../jogo/identidades.ts';
-import { contar, juntarNomes } from '../texto.ts';
+import { contarPassada } from '../rodada.ts';
+import { contar } from '../texto.ts';
 import { Abas } from './abas.tsx';
 import { Avatar } from './basicos.tsx';
 import { Corpo } from './mensagem.tsx';
@@ -78,25 +79,4 @@ function Passada({ r }: { r: RodadaPassada }) {
       </ul>
     </>
   );
-}
-
-/** Quem era a IA e em quem a pessoa votou. */
-function contarPassada({ ias, todasReveladas, eliminado, voto }: RodadaPassada) {
-  const partes = [];
-  if (ias.length > 0) {
-    partes.push(`${juntarNomes(ias.map(nomeDa))} ${ias.length > 1 ? 'eram as IAs' : 'era a IA'}.`);
-  } else {
-    partes.push(
-      todasReveladas ? 'Só tinha gente na mesa.' : 'O jogo ainda não contou quem era a IA.',
-    );
-  }
-  if (eliminado === 'voce') partes.push('A sala tirou você, achando que era ela.');
-  else if (eliminado && !ias.includes(eliminado))
-    partes.push(`${nomeDa(eliminado)} saiu, e era gente.`);
-  if (voto === null) partes.push('Você não votou.');
-  else
-    partes.push(
-      voto === 'nenhuma' ? 'Você disse que não tinha IA.' : `Você votou em ${nomeDa(voto)}.`,
-    );
-  return partes.join(' ');
 }

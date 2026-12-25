@@ -79,6 +79,22 @@ test('no treino, os dois objetivos aparecem no título', () => {
   assert.equal(treino(1, false), 'Desta vez a IA levou a melhor');
 });
 
+test('com duas IAs, o título e a conta vão para o plural', () => {
+  const duas = (mudanca: Partial<Fim>) => fim({ ias: [IA, { ...IA, nome: 'IA 2' }], ...mudanca });
+  assert.equal(intitular(duas({})), 'As IAs enganaram a sala');
+  assert.equal(intitular(duas({ veredito: 'sala' })), 'A sala achou as IAs');
+  assert.equal(intitular(duas({ motivo: 'ia-fora' })), 'A sala tirou as IAs da mesa');
+  assert.equal(intitular(duas({ motivo: 'ia-venceu' })), 'As IAs ficaram até o fim');
+  assert.equal(
+    resumir(duas({ votosNaIa: 1, votosPossiveis: 9 }), false),
+    'De 9 votos possíveis, 1 foi nas IAs.',
+  );
+});
+
+test('a partida que acaba por falta de gente diz isso', () => {
+  assert.match(resumir(fim({ motivo: 'poucos' }), true), /^A partida acabou antes, por falta de/);
+});
+
 test('sem votação não há vencedor', () => {
   const sem = { veredito: null, votosNaIa: 0, votosPossiveis: 0 };
   assert.equal(intitular(fim({ ...sem, motivo: 'encerrada' })), 'A partida acabou antes da hora');
@@ -135,9 +151,17 @@ test('cada pessoa vê como se saiu nos dois objetivos', () => {
   });
   const texto = (d: Partial<Desempenho>) => avaliar({ ...VOCE, ...d })[1].texto;
   assert.equal(texto({ outrosNaIa: 4 }), 'Ninguém achou que a IA era você.');
+  assert.match(texto({ daIa: 1 }), /Até a IA votou em você\.$/);
+  const achou = (d: Partial<Desempenho>) => avaliar({ ...VOCE, ...d })[0].texto;
+  assert.equal(achou({ rodadas: 1, achou: 1 }), 'Seu voto foi na IA.');
+  assert.equal(achou({ rodadas: 3, achou: 3 }), 'Todos os seus votos foram na IA.');
   assert.match(
     texto({ outrosNela: 2, outrosNaIa: 2, confundida: 1 }),
     /^Empate com a IA: 2 votos para cada\./,
+  );
+  assert.match(
+    texto({ outrosNela: 1, outrosNaIa: 3, confundida: 1 }),
+    /^Os outros deram 1 voto a você, e a IA levou 3\./,
   );
   assert.match(
     texto({ outrosNela: 3, outrosNaIa: 1, confundida: 1, saiuNa: 2 }),

@@ -6,6 +6,7 @@ import { Conversa } from '../componentes/conversa.tsx';
 import { Escrita } from '../componentes/escrita.tsx';
 import { Moderar } from '../componentes/moderar.tsx';
 import { Passadas } from '../componentes/passadas.tsx';
+import { contarRevelacao, contarRodada, explicarPontos } from '../rodada.ts';
 import { contar, indice } from '../texto.ts';
 import type { Autor, Escolha, Revelacao, VistaPartida } from '../../jogo/tipos.ts';
 import type { Loja } from '../loja.ts';
@@ -80,13 +81,6 @@ export function TelaPartida({ loja }: { loja: Loja }) {
       )}
     </>
   );
-}
-
-function contarRodada({ rodada, config, vidas }: VistaPartida) {
-  if (config.modo === 'classico') return `Rodada ${rodada} de ${config.rodadas}`;
-  const conta = `Rodada ${rodada}, no máximo ${config.rodadas}`;
-  if (config.ias !== 1) return conta;
-  return `${conta}. ${vidas ? 'A IA ainda tem uma vida extra' : 'A IA já gastou a vida extra'}`;
 }
 
 const NOME_DO_PAINEL: Partial<Record<VistaPartida['fase'], string>> = Object.freeze({
@@ -214,40 +208,6 @@ function Voto({
       )}
     </div>
   );
-}
-
-/** O título da revelação. */
-function contarRevelacao({ config }: VistaPartida, r: Revelacao) {
-  if (r.modo === 'eliminacao') {
-    if (r.poupada) return `${nomeDa(r.poupada)} era a IA, e gastou a vida extra`;
-    if (r.eliminado === 'voce') return 'A sala achou que a IA era você';
-    const quem = r.eliminadoEraIa ? (config.ias === 2 ? 'uma das IAs' : 'a IA') : 'gente';
-    if (r.eliminado) return `${nomeDa(r.eliminado)} saiu, e era ${quem}`;
-    return r.empate ? 'Deu empate e ninguém saiu' : 'Ninguém votou e ninguém saiu';
-  }
-  const nomes = (r.ias ?? []).map(nomeDa);
-  if (nomes.length === 0) return 'Só tinha gente nesta rodada';
-  return nomes.length === 1 ? `${nomes[0]} era a IA` : `${nomes.join(' e ')} eram as IAs`;
-}
-
-/** De onde vieram os pontos da rodada, ou o que muda nela. */
-function explicarPontos({ pontos, acertou, ias, recebidos, poupada, eliminado }: Revelacao) {
-  if (!pontos) {
-    if (poupada) return 'Ela continua na mesa, com outro nome. Achem de novo para vencer';
-    if (eliminado === 'voce') return 'Você sai da mesa, e continua lendo e votando';
-    return 'Dizer agora quem acertou entregaria a IA';
-  }
-  const quantas = ias?.length ?? 0;
-  const alguma = quantas > 1 ? 'uma IA' : 'a IA';
-  let voto = 'não votou';
-  if (acertou === true)
-    voto = `${quantas ? `achou ${alguma}` : 'viu que só tinha gente'} (+${pontos.acerto})`;
-  if (acertou === false) voto = quantas ? `não achou ${alguma}` : 'viu IA onde não tinha';
-  const meus = recebidos.find((r) => r.autor === 'voce')?.votos;
-  if (meus === undefined) return `Você ${voto}`;
-  if (meus === 0) return `Você ${voto}, e ninguém achou que a IA era você`;
-  const noLugar = quantas > 0 ? ` no lugar ${quantas > 1 ? 'delas' : 'dela'}` : '';
-  return `Você ${voto} e levou ${contar(meus, 'voto', 'votos')}${noLugar} (+${pontos.votosRecebidos})`;
 }
 
 function Pontos({

@@ -3,6 +3,7 @@ import { EventEmitter } from 'node:events';
 import test from 'node:test';
 import { RelogioFalso } from '../jogo/relogio.ts';
 import { sorteioComSemente } from '../jogo/sorteio.ts';
+import { ESTADO_INICIAL, aplicar } from '../app/estado.ts';
 import { criarCanalLocal } from '../app/local.ts';
 import { Loja } from '../app/loja.ts';
 import { criarGuarda, criarMemoria } from '../app/memoria.ts';
@@ -26,7 +27,7 @@ const casa = (relogio: Relogio, semente = 5) => ({
 /** Um WebSocket de mentira, visto do servidor. */
 class Ponta extends EventEmitter {
   readyState = 1;
-  readonly bufferedAmount = 0;
+  bufferedAmount = 0;
   readonly #avisos: Avisos;
 
   constructor(avisos: Avisos) {
@@ -46,6 +47,10 @@ class Ponta extends EventEmitter {
 
   derrubar() {
     this.close(1006);
+  }
+
+  terminate() {
+    this.derrubar();
   }
 
   /** A página fechou a conexão: só o servidor fica sabendo. */
@@ -167,6 +172,57 @@ test('um pedido recusado vira erro na tela, e dá para tentar de novo na mesma c
   assert.equal(rede.conexoes.length, 1);
 });
 
+test('trocar de ideia no meio do pedido larga a conexão que ainda abria', async () => {
+  const { relogio, pessoa } = montar();
+  const { loja, rede } = pessoa();
+  loja.pedir({ tipo: 'criar', nome: 'Ana' });
+  loja.entrar('Ana', 'ZZZZZ');
+  await relogio.avancar(0);
+  assert.equal(erroDe(loja), 'sala-inexistente');
+  assert.equal(loja.jogo.sala, null);
+  assert.deepEqual(
+    rede.enviadas.map((m) => m.tipo),
+    ['entrar'],
+  );
+  // A conexão que sobrou cai sozinha: não há o que explicar, porque nada se pedia.
+  rede.cair();
+  await relogio.avancar(0);
+  assert.equal(loja.rede, 'parada');
+  assert.equal(loja.jogo.erro, null);
+  loja.tentarAgora();
+  assert.equal(loja.rede, 'parada');
+});
+
+test('sem mudança no texto ou sem saldo, nada vai para o servidor', async () => {
+  const { relogio, loja, rede } = await escrevendo();
+  loja.escrever('isso é ');
+  while (loja.jogo.saldo > 0) loja.usarSugestao('intrinsecamente');
+  await relogio.avancar(1_000);
+  const { texto } = loja.jogo.rascunho;
+  const antes = rede.enviadas.length;
+  loja.escrever(texto);
+  loja.usarSugestao('intrinsecamente');
+  loja.usarSugestao('palavra que ninguém ofereceu');
+  await relogio.avancar(1_000);
+  assert.equal(loja.jogo.rascunho.texto, texto);
+  assert.equal(rede.enviadas.length, antes);
+});
+
+test('quem não lê o que recebe é desligado, para não encher a memória do servidor', async () => {
+  const { relogio, salas, pessoa } = montar();
+  const { loja, rede } = pessoa();
+  loja.pedir({ tipo: 'criar', nome: 'Ana' });
+  await relogio.avancar(0);
+  existe(rede.conexoes[0]).bufferedAmount = 2 ** 24;
+  loja.enviar({ tipo: 'adicionar-simulado' });
+  await relogio.avancar(0);
+  assert.equal(loja.rede, 'religando');
+  await relogio.avancar(1_000);
+  assert.equal(loja.rede, 'ligada');
+  assert.equal(salaDe(loja).jogadores.length, 2);
+  assert.equal(salas.resumo.salas, 1);
+});
+
 test('o erro some quando a pessoa tenta outra coisa', async () => {
   const { relogio, pessoa } = montar();
   const { loja } = pessoa();
@@ -188,6 +244,29 @@ test('sem servidor, o pedido termina com uma explicação', async () => {
   await relogio.avancar(0);
   assert.equal(loja.rede, 'parada');
   assert.equal(erroDe(loja), 'rede');
+});
+
+test('o que está guardado e não se entende é esquecido, sem atrapalhar o próximo lugar', () => {
+  const lugar = { codigo: 'BCDFG', ficha: 'f' };
+  for (const lixo of ['{', '"texto"', '[1, {"codigo": "BCDFG"}]', '{"codigo": 1, "ficha": "f"}']) {
+    const [aba, navegador] = [memoriaDeVerdade(), memoriaDeVerdade()];
+    aba.gravar('lugar', lixo);
+    navegador.gravar('cadeiras', lixo);
+    const guarda = criarGuarda(aba, navegador);
+    assert.equal(guarda.ler(), null, lixo);
+    assert.equal(guarda.cadeira('BCDFG'), undefined, lixo);
+    guarda.gravar(lugar);
+    assert.deepEqual(criarGuarda(aba, navegador).ler(), lugar);
+    assert.equal(guarda.cadeira('BCDFG'), 'f');
+  }
+});
+
+test('o que é da conexão, ou de uma partida que não está na tela, não mexe nela', () => {
+  for (const msg of [{ tipo: 'pong' }, { tipo: 'ficha', codigo: 'BCDFG', ficha: 'f' }] as const) {
+    assert.equal(aplicar(ESTADO_INICIAL, msg, 0), ESTADO_INICIAL);
+  }
+  const tokens: MensagemServidor = { tipo: 'tokens', itens: [{ autor: 'voce', fim: true }] };
+  assert.equal(aplicar(ESTADO_INICIAL, tokens, 0), ESTADO_INICIAL);
 });
 
 test('recarregar a página devolve o mesmo lugar', async () => {

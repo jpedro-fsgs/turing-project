@@ -6,13 +6,23 @@ import { TEMAS } from '../jogo/conteudo/temas.ts';
 import { CRITERIOS, desconfiar } from '../jogo/desconfianca.ts';
 import { errarTecla, temErro } from '../jogo/erros.ts';
 import { descreverJeito, humanizar, medirEstilo, sortearJeito } from '../jogo/estilo.ts';
+import { Digitador } from '../jogo/digitador.ts';
 import { CRIATURAS } from '../jogo/identidades.ts';
 import { Partida } from '../jogo/partida.ts';
 import { sortearPersonagens } from '../jogo/personagens.ts';
 import { CONFIG_PADRAO } from '../jogo/regras.ts';
 import { RelogioFalso } from '../jogo/relogio.ts';
 import { sorteioComSemente } from '../jogo/sorteio.ts';
-import { JEITO, cerebroFixo, contexto, existe, humano, lembrada, tokenizador } from './apoio.ts';
+import {
+  JEITO,
+  cerebroFixo,
+  contexto,
+  existe,
+  humano,
+  lembrada,
+  semDefeito,
+  tokenizador,
+} from './apoio.ts';
 import type { Contexto, Criterio, Identidade, Jeito, RodadaLembrada } from '../jogo/tipos.ts';
 
 /** Rodadas inteiras em que as pessoas escrevem o que `escrever` mandar, ou se calam. */
@@ -31,6 +41,7 @@ async function silenciosDaIa(escrever: (vez: number) => boolean, partidas = 60) 
       cerebroDe: () => cerebroFixo({ mensagem: 'resposta' }),
       aoMudar: () => {},
       aoPublicar: () => {},
+      aoFalhar: semDefeito,
     });
     partida.iniciar();
     let vez = 0;
@@ -245,6 +256,42 @@ test('o simulado responde ao que foi dito: cita um pedaço de verdade', async ()
   const trecho = existe(trechoDe(dita));
   assert.ok(respostas.filter((r) => r.includes(trecho)).length >= 10);
   assert.ok(respostas.every((r) => !r.includes('{')));
+});
+
+test('o simulado se vira quando não há a que responder', async () => {
+  const pedido = { sinal: new AbortController().signal, prazo: 1_000 };
+  const sorteio = sorteioComSemente(6);
+  const outros = [{ identidade: 'raposa', nome: 'Raposa' }] as const;
+  const cerebro = criarCerebroLocal({ sorteio, monte: criarMonte(sorteio), imitacao: 0.5 });
+  for (const falas of [[], [[{ quem: 'raposa', texto: '' }]]] as const) {
+    const ctx = contexto({ fala: 1, outros: [...outros], falas: falas.map((f) => [...f]) });
+    for (let i = 0; i < 20; i++) {
+      const { mensagem } = await cerebro.escrever(ctx, pedido);
+      assert.ok(mensagem.length > 1);
+      assert.doesNotMatch(mensagem, /[{}]/, 'sobrou marca por preencher');
+    }
+  }
+  assert.deepEqual(await cerebro.votar(contexto({ outros: [] }), pedido), { voto: 'nenhuma' });
+});
+
+test('mensagem curta demais para ser cortada sai inteira', async () => {
+  const relogio = new RelogioFalso();
+  const escrito: string[] = [];
+  const texto = 'é ok :)';
+  const digitador = new Digitador({
+    texto,
+    incompleta: true,
+    calado: false,
+    espera: 0,
+    prazo: 5_000,
+    relogio,
+    sorteio: sorteioComSemente(1),
+    aoEscrever: (t) => escrito.push(t),
+    aoTerminar: (t) => escrito.push(t),
+  });
+  await relogio.avancar(60_000);
+  assert.equal(escrito.at(-1), texto);
+  digitador.parar();
 });
 
 test('a mesa cheia não repete frase pronta enquanto houver uma inédita', () => {

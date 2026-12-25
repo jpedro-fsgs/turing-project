@@ -3,8 +3,9 @@ import test from 'node:test';
 import { ABERTURAS, EMENDAS, PALAVRAS } from '../jogo/conteudo/lexico.ts';
 import { REPLICAS } from '../jogo/conteudo/replicas.ts';
 import { PAPO_LIVRE, TEMAS } from '../jogo/conteudo/temas.ts';
-import { CRIATURAS, nomeDa } from '../jogo/identidades.ts';
+import { CRIATURAS, nomeDa, sortearMapa } from '../jogo/identidades.ts';
 import { LIMITE_TEXTO, MAX_HUMANOS, OPCOES } from '../jogo/regras.ts';
+import { sorteioComSemente } from '../jogo/sorteio.ts';
 import { limparRascunho, semAcento } from '../jogo/texto.ts';
 
 const semRepetir = (lista: readonly string[], nome: string) =>
@@ -66,6 +67,15 @@ test('há perguntas inéditas para uma noite de partidas na mesma sala', () => {
 
 test('o vocabulário do autocomplete não se repete', () => {
   semRepetir([...ABERTURAS, ...EMENDAS, ...PALAVRAS], 'léxico');
+});
+
+test('há criaturas para a mesa mais cheia, e se faltassem isso seria dito', () => {
+  const mesa = (quantos: number) => Array.from({ length: quantos }, (_, i) => `p${i}`);
+  const sortear = (quantos: number) => sortearMapa('p0', mesa(quantos), sorteioComSemente(1));
+  // Uma sala lotada, com as duas IAs.
+  const { ordem } = sortear(MAX_HUMANOS + 2);
+  assert.equal(new Set(ordem).size, MAX_HUMANOS + 1);
+  assert.throws(() => sortear(CRIATURAS.length + 2), /Há 14 identidades para 15 jogadores/);
 });
 
 test('nenhum nome de criatura é começo de outro', () => {

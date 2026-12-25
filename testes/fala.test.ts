@@ -139,6 +139,7 @@ test('estilo normalizado publica sem acento e em minúsculas, com as posições 
   assert.deepEqual(f.trechos, [{ texto: 'acao e otima, ' }, { mencao: 'p2' }, { texto: '! nao?' }]);
   assert.equal(f.publicado, f.texto.length);
   assert.equal(achatar('Ação').length, 'Ação'.length);
+  assert.equal(achatar('É 한글'), 'e 한글', 'o que não cabe no mesmo lugar fica como está');
 });
 
 test('emoji partido em dois tokens sai inteiro e custa os dois', () => {

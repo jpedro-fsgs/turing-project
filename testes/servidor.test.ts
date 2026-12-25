@@ -1,12 +1,19 @@
 import assert from 'node:assert/strict';
-import { request } from 'node:http';
+import { once } from 'node:events';
+import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { createServer, request } from 'node:http';
 import { connect } from 'node:net';
-import test, { after, before } from 'node:test';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test, { after, before, mock } from 'node:test';
 import { brotliDecompressSync, gunzipSync } from 'node:zlib';
+import { WebSocket } from 'ws';
 import { lerConfig } from '../servidor/config.ts';
+import { Site } from '../servidor/estaticos.ts';
 import { subir } from '../servidor/index.ts';
 import { existe, ligar as ligarEm, pedirSaude, relogioRapido } from './apoio.ts';
 import type { IncomingHttpHeaders, OutgoingHttpHeaders } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import type { MensagemCliente, VistaPartida } from '../jogo/tipos.ts';
 import type { DoTipo, Ligacao } from './apoio.ts';
 
@@ -51,6 +58,43 @@ test('serve a página e os módulos, com cabeçalhos de segurança', async () =>
   });
   assert.equal(deNovo.status, 304);
   assert.equal((await fetch(`http://${base}/`, { method: 'POST' })).status, 405);
+});
+
+test('quem só pergunta pela página recebe os cabeçalhos dela, sem o corpo', async () => {
+  for (const [caminho, codigo] of [
+    [await programa(), 200],
+    ['nada-aqui', 404],
+  ] as const) {
+    const pedir = (method: string) => fetch(`http://${base}/${caminho}`, { method });
+    const [so, inteira] = await Promise.all([pedir('HEAD'), pedir('GET')]);
+    assert.deepEqual([so.status, inteira.status], [codigo, codigo]);
+    assert.equal(await so.text(), '');
+    assert.notEqual(await inteira.text(), '');
+    for (const nome of ['content-type', 'content-length', 'content-security-policy', 'etag']) {
+      assert.equal(so.headers.get(nome), inteira.headers.get(nome), nome);
+    }
+  }
+});
+
+test('sem o site montado, o servidor diz como montar', async () => {
+  const vazia = await mkdtemp(join(tmpdir(), 'turing-site-'));
+  try {
+    await assert.rejects(Site.abrir({ pasta: vazia }), /Rode npm run build/);
+    await writeFile(join(vazia, 'index.html'), '<title>primeira</title>');
+    const site = await Site.abrir({ pasta: vazia, recarrega: true });
+    const http = createServer((req, res) => void site.servir(req, res, null));
+    await new Promise<void>((ok) => void http.listen(0, '127.0.0.1', ok));
+    const { port } = http.address() as AddressInfo;
+    const ler = async () => (await fetch(`http://127.0.0.1:${port}/`)).text();
+    assert.equal(await ler(), '<title>primeira</title>');
+    // Quem está mexendo no site vê a mudança sem reiniciar o servidor.
+    await writeFile(join(vazia, 'index.html'), '<title>segunda</title>');
+    assert.equal(await ler(), '<title>segunda</title>');
+    http.close();
+    http.closeAllConnections();
+  } finally {
+    await rm(vazia, { recursive: true });
+  }
 });
 
 test('texto vai comprimido para quem aceita, e igual ao original', async () => {
@@ -250,6 +294,45 @@ test('mensagem ilegível, binária ou em enxurrada fecha a conexão, e o servido
   assert.equal((await fetch(`http://${base}/saude`)).status, 200);
 });
 
+test('antes de entrar numa sala, só há resposta para quem pergunta se o servidor está lá', async () => {
+  const c = await ligar({ tipo: 'terminar', texto: 'oi' });
+  c.mandar({ tipo: 'ping' });
+  await c.tipo('pong');
+  assert.deepEqual(c.recebidas, [{ tipo: 'pong' }]);
+  c.ws.close();
+});
+
+test('quem some sem avisar é desligado, e quem responde fica', async () => {
+  const outro = await subir(CONFIG, { avisar: () => {}, batimento: 400 });
+  try {
+    const viva = await ligarEm(outro.porta);
+    const muda = new WebSocket(`ws://127.0.0.1:${outro.porta}/ws`, { autoPong: false });
+    const [codigo] = (await once(muda, 'close')) as [number];
+    assert.equal(codigo, 1006);
+    viva.mandar({ tipo: 'ping' });
+    await viva.tipo('pong');
+  } finally {
+    await outro.desligar();
+  }
+});
+
+test('um defeito ao servir um pedido é avisado, e não derruba o servidor', async () => {
+  const avisos: string[] = [];
+  const outro = await subir(CONFIG, { avisar: (t) => avisos.push(t) });
+  const defeito = mock.method(Site.prototype, 'servir', () => Promise.reject(new Error('disco')), {
+    times: 1,
+  });
+  try {
+    const pedir = () => fetch(`http://127.0.0.1:${outro.porta}/`);
+    assert.equal((await pedir()).status, 500);
+    assert.deepEqual(avisos, ['Erro ao servir /: disco']);
+    assert.equal((await pedir()).status, 200);
+  } finally {
+    defeito.mock.restore();
+    await outro.desligar();
+  }
+});
+
 test('o servidor recusa salas além do limite', async () => {
   const abertas: Ligacao[] = [];
   let recusa: string | null = null;
@@ -266,7 +349,9 @@ test('o servidor recusa salas além do limite', async () => {
 test('configuração inválida é recusada com o nome da variável', () => {
   assert.throws(() => lerConfig({ PORT: 'abc' }), /PORT/);
   assert.throws(() => lerConfig({ ESFORCO_IA: 'turbo' }), /ESFORCO_IA/);
-  assert.throws(() => lerConfig({ ENDERECO_PUBLICO: 'jogo.org' }), /ENDERECO_PUBLICO/);
+  for (const endereco of ['jogo.org', 'ftp://jogo.org']) {
+    assert.throws(() => lerConfig({ ENDERECO_PUBLICO: endereco }), /ENDERECO_PUBLICO/);
+  }
   assert.throws(() => lerConfig({ MAX_CHAMADAS_DIA: '-1' }), /MAX_CHAMADAS_DIA/);
   assert.equal(
     lerConfig({ ENDERECO_PUBLICO: 'https://jogo.org/' }).enderecoPublico,
@@ -313,6 +398,35 @@ test('recarregar no meio da partida devolve a memória das rodadas, na conexão 
     );
   } finally {
     await outro.desligar();
+  }
+});
+
+test('a partida gravada vai para a pasta com o número que a tela mostra', async () => {
+  const pasta = await mkdtemp(join(tmpdir(), 'turing-partidas-'));
+  const outro = await subir(
+    { ...CONFIG, pastaDados: pasta },
+    { avisar: () => {}, relogio: relogioRapido(40) },
+  );
+  try {
+    const ana = await ligarEm(outro.porta, { tipo: 'criar', nome: 'Ana' });
+    for (let i = 0; i < 2; i++) ana.mandar({ tipo: 'adicionar-simulado' });
+    ana.mandar({ tipo: 'config', config: { registrar: true, rodadas: 3 } });
+    ana.mandar({ tipo: 'iniciar' });
+    await jogarAte(ana, (p) => p.rodada === 2);
+    ana.mandar({ tipo: 'encerrar' });
+    const { gravacao, registro } = await ana
+      .ate(
+        (r) => r.findLast((m) => m.tipo === 'sala' && m.sala.gravacao !== null) as DoTipo<'sala'>,
+      )
+      .then((m) => m.sala);
+    assert.deepEqual(registro, { dias: 180 });
+    await outro.desligar();
+    const [arquivo, ...mais] = await readdir(join(pasta, 'partidas'));
+    assert.deepEqual(mais, []);
+    assert.ok(arquivo.endsWith(`_${gravacao}.json`), arquivo);
+  } finally {
+    await outro.desligar();
+    await rm(pasta, { recursive: true });
   }
 });
 

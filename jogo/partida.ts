@@ -96,7 +96,7 @@ interface OpcoesDaPartida {
   aoPublicar: (lote: Publicacao[]) => void;
   aoFecharRodada?: (resultado: ResultadoRodada) => void;
   /** Defeito do jogo numa tarefa que ninguém espera. */
-  aoFalhar?: (erro: unknown) => void;
+  aoFalhar: (erro: unknown) => void;
 }
 
 /** Tempo que sobra ao agente para digitar depois que a resposta chega, em ms. */
@@ -173,11 +173,7 @@ export class Partida {
     this.#aoPublicar = o.aoPublicar;
     this.#aoFecharRodada = o.aoFecharRodada ?? (() => {});
     this.#elenco = o.elenco ?? null;
-    this.#aoFalhar =
-      o.aoFalhar ??
-      ((erro) => {
-        throw erro;
-      });
+    this.#aoFalhar = o.aoFalhar;
     const quantas = o.config.ias === 'surpresa' ? 2 : o.config.ias;
     const ias: Participante[] = Array.from({ length: quantas }, (_, i) => ({
       id: `ia-${i + 1}`,
@@ -975,10 +971,6 @@ export class Partida {
   /** Joga ou assiste: em qualquer caso, tem o que ver. */
   participa(id: IdJogador) {
     return this.#participantes.has(id) || this.#plateia.has(id);
-  }
-
-  tipoDe(id: IdJogador) {
-    return this.#participantes.get(id)?.tipo ?? null;
   }
 
   /**

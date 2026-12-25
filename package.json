@@ -20,8 +20,12 @@
     "formatar": "prettier --write .",
     "pretest": "npm run build",
     "test": "node --test \"testes/**/*.test.ts\"",
+    "precobertura": "npm run build",
+    "cobertura": "node --test --experimental-test-coverage --test-coverage-exclude=\"{testes,ferramentas,dist}/**\" --test-coverage-lines=99 --test-coverage-branches=96 --test-coverage-functions=97 \"testes/**/*.test.ts\"",
     "prenavegador": "npm run build",
-    "navegador": "playwright test"
+    "navegador": "playwright test",
+    "precobertura:navegador": "npm run build",
+    "cobertura:navegador": "node ferramentas/cobertura.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.25.0",
@@ -31,6 +35,7 @@
   "devDependencies": {
     "@types/node": "22.20.8",
     "@types/ws": "8.18.2",
+    "axe-core": "4.14.1",
     "esbuild": "0.28.2",
     "oxlint": "1.99.0",
     "oxlint-tsgolint": "7.1.2000",

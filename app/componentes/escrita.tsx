@@ -3,7 +3,8 @@ import { nomeDa } from '../../jogo/identidades.ts';
 import { filtrarIdentidades, mencaoEmAndamento } from '../../jogo/mencoes.ts';
 import { LIMITE_TEXTO, sugestoesPorPartida } from '../../jogo/regras.ts';
 import { sugerir } from '../../jogo/sugestoes.ts';
-import { inicioDaPalavra, limparRascunho, semAcento } from '../../jogo/texto.ts';
+import { limparRascunho, semAcento } from '../../jogo/texto.ts';
+import { contarEscrita } from '../rodada.ts';
 import { contar } from '../texto.ts';
 import { Avatar, Cronometro, Icone } from './basicos.tsx';
 import type { Identidade, Rascunho, VistaPartida } from '../../jogo/tipos.ts';
@@ -235,56 +236,15 @@ function Espelho({ rascunho, correndo }: { rascunho: Rascunho; correndo: boolean
   );
 }
 
-/** Quantas palavras inteiras há entre o stream e a que está sendo escrita. */
-function folga({ texto, publicado }: Rascunho) {
-  return (
-    texto.slice(publicado, Math.max(publicado, inicioDaPalavra(texto))).match(/\S+/g)?.length ?? 0
-  );
-}
-
 /** Em que pé está a mensagem, numa linha. */
 function Situacao({ partida, rascunho }: { partida: VistaPartida; rascunho: Rascunho }) {
-  const [tom, texto] = descrever(partida, rascunho);
+  const [tom, texto] = contarEscrita(partida, rascunho);
   return (
     <p id="situacao" class={`situacao situacao--${tom}`}>
       {tom !== 'neutra' && <Icone nome={tom === 'certa' ? 'certo' : 'erro'} />}
       {texto}
     </p>
   );
-}
-
-function descrever(
-  { fase, fala, config }: VistaPartida,
-  r: Rascunho,
-): ['neutra' | 'certa' | 'aviso' | 'perigo', string] {
-  if (fase === 'abertura') return ['neutra', 'A escrita abre em instantes'];
-  if (r.cortada) return ['perigo', 'O stream alcançou você e a mensagem saiu cortada'];
-  if (fase === 'leitura') {
-    return [
-      'neutra',
-      fala < config.falas ? 'A próxima fala abre em instantes' : 'A votação abre em instantes',
-    ];
-  }
-  if (r.encerrada) {
-    return r.publicado > 0
-      ? ['certa', 'Sua mensagem saiu inteira']
-      : ['neutra', 'Você ficou em silêncio nesta fala'];
-  }
-  if (r.pronta) {
-    return [
-      'certa',
-      fase === 'stream'
-        ? 'Terminada, o stream vai até o fim'
-        : 'Terminada. Se mudar algo, termine de novo',
-    ];
-  }
-  if (fase === 'escrita') return ['neutra', 'O stream começa em'];
-  const palavras = folga(r);
-  if (palavras > 1) return ['neutra', `${palavras} palavras à frente do stream`];
-  return [
-    'aviso',
-    palavras === 1 ? 'O stream está a uma palavra de você' : 'O stream chegou: termine a mensagem',
-  ];
 }
 
 function Palavras({
@@ -319,11 +279,11 @@ function Palavras({
           type="button"
           class="av-badge palavra"
           aria-label={`Usar “${palavra}”`}
+          aria-keyshortcuts={i === 0 && completando ? 'Tab' : undefined}
           onMouseDown={semTirarFoco}
           onClick={() => usar(palavra)}
         >
           {palavra}
-          {i === 0 && completando && <kbd>Tab</kbd>}
         </button>
       ))}
       {sugestoes.length === 0 && aberta && (

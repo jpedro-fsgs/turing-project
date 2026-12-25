@@ -147,6 +147,11 @@ export async function pedirSaude(porta: number, authorization = '') {
   return (await resposta.json()) as Saude;
 }
 
+/** Um defeito do jogo, no meio de um teste, é um teste que não passou. */
+export function semDefeito(erro: unknown): never {
+  throw erro;
+}
+
 export type DoTipo<T extends MensagemServidor['tipo']> = Extract<MensagemServidor, { tipo: T }>;
 
 /**

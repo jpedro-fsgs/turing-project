@@ -3,7 +3,8 @@ import { Abas } from '../componentes/abas.tsx';
 import { Alerta, Avatar, useFocoInicial } from '../componentes/basicos.tsx';
 import { Copiar } from '../componentes/copiar.tsx';
 import { avaliar, contarIa, intitular, resumir } from '../desfecho.ts';
-import { contar, indice, juntarNomes } from '../texto.ts';
+import { contarMesa, contarVoto } from '../rodada.ts';
+import { contar, indice } from '../texto.ts';
 import type {
   Fim,
   LinhaPlacar,
@@ -212,7 +213,7 @@ function Replay({ rodadas }: { rodadas: RodadaAberta[] }) {
         abrir={setAberta}
       >
         <h3 class="av-card__titulo">{r.pergunta ?? 'Conversa livre'}</h3>
-        {naMesa(r) && <p class="apoio">{naMesa(r)}</p>}
+        {contarMesa(r) && <p class="apoio">{contarMesa(r)}</p>}
         {r.falas.map((fala, i) => (
           <div key={`${r.numero}.${i}`} class="fala">
             {r.falas.length > 1 && <h4 class="fala__numero">Fala {i + 1}</h4>}
@@ -239,25 +240,6 @@ function Replay({ rodadas }: { rodadas: RodadaAberta[] }) {
       </Abas>
     </section>
   );
-}
-
-/** O que a rodada teve de diferente, se teve. */
-function naMesa(r: RodadaAberta) {
-  const partes = [];
-  if (r.ias.length === 0) partes.push('Só tinha gente na mesa.');
-  if (r.banco.length > 0) {
-    partes.push(`${juntarNomes(r.banco)} ${r.banco.length > 1 ? 'deram' : 'deu'} lugar à IA.`);
-  }
-  if (r.eliminado) partes.push(`${r.eliminado} saiu na votação.`);
-  if (r.poupada) partes.push(`${r.poupada} foi achada, e gastou a vida extra.`);
-  if (r.interrompida) partes.push('A partida foi encerrada aqui, antes da votação.');
-  return partes.join(' ');
-}
-
-function contarVoto(r: RodadaAberta, v: RodadaAberta['votos'][number]) {
-  if (v.em === null) return 'não votou';
-  if (v.em === 'Nenhuma IA') return 'disse que não tinha IA';
-  return `votou ${r.ias.includes(v.em) ? 'na' : 'em'} ${v.em}`;
 }
 
 function Reaberta({ m }: { m: MensagemAberta }) {

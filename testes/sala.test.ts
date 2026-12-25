@@ -68,12 +68,13 @@ test('quem entra primeiro é o anfitrião, e nomes repetidos ganham número', as
   const m = montar();
   const ana = m.sala.entrar({ nome: '  Ana  ' });
   const outra = m.sala.entrar({ nome: 'ANA' });
+  m.sala.entrar({ nome: 'Aná' });
   await m.relogio.avancar(0);
   const { sala } = m.ultima(outra.id);
   assert.equal(sala.anfitriao, ana.id);
   assert.deepEqual(
     sala.jogadores.map((j) => j.nome),
-    ['Ana', 'ANA 2'],
+    ['Ana', 'ANA 2', 'Aná 3'],
   );
   assert.equal(sala.eu, outra.id);
 });
@@ -102,6 +103,41 @@ test('só o anfitrião muda a sala, e só até a partida começar', async () => 
   m.sala.tratar(ana.id, { tipo: 'adicionar-simulado' });
   m.sala.tratar(ana.id, { tipo: 'iniciar' });
   assert.throws(() => m.sala.tratar(ana.id, config), recusa('jogando'));
+});
+
+test('pedido fora de hora, sobre quem não existe ou de quem já saiu não muda nada', async () => {
+  const m = montar();
+  const ana = m.sala.entrar({ nome: 'Ana' });
+  const beto = m.sala.entrar({ nome: 'Beto' });
+  await m.relogio.avancar(0);
+  const { sala } = m.ultima(ana.id);
+  for (const msg of [
+    { tipo: 'encerrar' },
+    { tipo: 'apagar', quem: 'raposa', rodada: 1, fala: 0 },
+    { tipo: 'tirar', quem: 'raposa', rodada: 1 },
+    { tipo: 'rascunho', texto: 'oi' },
+    { tipo: 'terminar', texto: 'oi' },
+    { tipo: 'sugestao', texto: '', palavra: 'intrinsecamente' },
+    { tipo: 'votar', em: 'raposa' },
+    { tipo: 'continuar' },
+    { tipo: 'remover', jogador: 'ninguém' },
+    { tipo: 'remover', jogador: 42 },
+    { tipo: 'config', config: 'rodadas' },
+    { tipo: 'config' },
+    { tipo: 'inventada' },
+  ]) {
+    m.sala.tratar(ana.id, msg);
+    await m.relogio.avancar(0);
+    assert.deepEqual(m.ultima(ana.id).sala, sala, JSON.stringify(msg));
+  }
+  m.sala.tratar(beto.id, { tipo: 'sair' });
+  m.sala.fechar();
+  for (const { id } of [ana, beto]) {
+    m.limpar(id);
+    m.sala.tratar(id, { tipo: 'trancar', trancada: true });
+    await m.relogio.avancar(0);
+    assert.deepEqual(m.recebidas(id), []);
+  }
 });
 
 test('surpresa e eliminação não combinam: vale a escolha mais recente', async () => {
@@ -409,6 +445,37 @@ test('um defeito para a partida da sala, explica, e dá para começar outra', as
   assert.equal(m.relogio.pendentes, 0);
 });
 
+test('um defeito numa hora marcada, ou ao contar para as pessoas, também não sai da sala', async () => {
+  const falhas: unknown[] = [];
+  let quebra: MensagemServidor['tipo'] | null = null;
+  const chegou: MensagemServidor[] = [];
+  const montarQuebrada = () =>
+    jogando(['Ana', 'Beto'], {
+      aoFalhar: (erro) => falhas.push(erro),
+      enviar: (_, msg) => {
+        if (msg.tipo === quebra) throw new Error(`defeito em ${msg.tipo}`);
+        chegou.push(msg);
+      },
+    });
+  // Os tokens saem numa hora marcada: a partida para, e a sala continua.
+  const m = await montarQuebrada();
+  quebra = 'tokens';
+  await m.relogio.ate(() => falhas.length > 0);
+  await m.relogio.avancar(0);
+  assert.ok(chegou.some((msg) => msg.tipo === 'erro' && msg.codigo === 'defeito'));
+  assert.equal(m.sala.jogando, false);
+  assert.equal(m.fechou(), 0);
+  assert.equal(m.relogio.pendentes, 0);
+
+  // Se nem dá para contar como a sala está, só resta fechar.
+  quebra = null;
+  const outra = await montarQuebrada();
+  quebra = 'sala';
+  await outra.relogio.ate(() => outra.fechou() > 0);
+  assert.equal(chegou.at(-1)?.tipo, 'fora');
+  assert.equal(outra.relogio.pendentes, 0);
+});
+
 test('com o servidor para desligar, ninguém começa outra partida', async () => {
   let fechando = false;
   const m = await jogando(['Ana', 'Beto'], { fechando: () => fechando });
@@ -477,6 +544,16 @@ test('o registro sai uma vez, sem apelido, e só quando a sala deixa', async () 
     assert.ok(!tudo.includes(ana.id));
     assert.ok(mensagens.some((l) => l.tipo === 'ia' && l.origem === 'frases prontas'));
   }
+});
+
+test('partida encerrada antes da primeira mensagem não tem o que gravar', async () => {
+  const gravados: Registro[] = [];
+  const m = await jogando(['Ana', 'Beto'], { gravar: (r) => gravados.push(r) });
+  m.sala.tratar(m.ids[0], { tipo: 'encerrar' });
+  await m.relogio.avancar(0);
+  assert.equal(m.partidaDe(m.ids[0]).fase, 'fim');
+  assert.equal(m.ultima(m.ids[0]).sala.gravacao, null);
+  assert.deepEqual(gravados, []);
 });
 
 test('sem onde gravar, a opção de registro fica desligada', async () => {

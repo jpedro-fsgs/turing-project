@@ -31,7 +31,9 @@ body {
 .av code {
   font: 400 13px/20px var(--font-mono);
 }
-.av kbd {
+/* O atalho de uma palavra vem do atributo, que o leitor de tela também lê. */
+.av kbd,
+.palavra[aria-keyshortcuts]::after {
   padding: 0 4px;
   border: 1px solid var(--linha-forte);
   border-radius: var(--radius-1);
@@ -183,6 +185,10 @@ body {
 .av-escolha.chave {
   align-items: flex-start;
 }
+/* Com mouse, uma linha só daria um alvo baixo demais. No toque o Alvorada já cuida disso. */
+.chave {
+  min-height: 24px;
+}
 .chave .av-campo__ajuda {
   display: block;
 }
@@ -301,9 +307,11 @@ dialog.av-modal::backdrop {
 
 /* ─── Moldura ───────────────────────────────────────────────────────────── */
 
+/* Com hidden no lugar de clip, rolar até uma mensagem podia arrastar o app inteiro. */
 .app {
   height: var(--altura, 100dvh);
   min-height: 0;
+  overflow: clip;
 }
 .palco {
   display: flex;
@@ -312,7 +320,9 @@ dialog.av-modal::backdrop {
   min-width: 0;
   min-height: 0;
 }
+/* O que é absoluto lá dentro rola junto, em vez de sobrar para fora da página. */
 .palco > .av-app__principal {
+  position: relative;
   min-height: 0;
 }
 .lateral {
@@ -806,6 +816,9 @@ dialog.av-modal::backdrop {
   line-height: 16px;
   white-space: nowrap;
 }
+.palavra[aria-keyshortcuts]::after {
+  content: attr(aria-keyshortcuts);
+}
 .palavra {
   flex: none;
   height: 28px;
@@ -1058,8 +1071,8 @@ label.carta {
     padding: 0 var(--space-3);
     font-size: 13px;
   }
-  .palavra kbd {
-    display: none;
+  .palavra[aria-keyshortcuts]::after {
+    content: none;
   }
   .mencoes__nome {
     height: 44px;

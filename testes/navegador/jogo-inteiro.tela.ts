@@ -1,19 +1,13 @@
-// O jogo em navegadores de verdade: npm run navegador. Fica fora do npm test porque
-// precisa deles instalados: npx playwright install
-import { expect, test as base } from 'playwright/test';
-import { lerConfig } from '../servidor/config.ts';
-import { subir } from '../servidor/index.ts';
-import { relogioRapido } from './apoio.ts';
+// Partidas do começo ao fim, com o tempo correndo como no uso de verdade.
+import { expect as esperar, test as base } from 'playwright/test';
+import { lerConfig } from '../../servidor/config.ts';
+import { subir } from '../../servidor/index.ts';
+import { relogioRapido } from '../apoio.ts';
+import { vigiar } from './mesa.ts';
 import type { BrowserContext, BrowserContextOptions, Locator, Page } from 'playwright/test';
 
 /** O relógio do servidor corre mais que o da parede, para a partida caber num teste. */
 const PRESSA = 5;
-
-/**
- * O Safari registra como erro que não conhece esta parte do viewport, e a ignora. Ela
- * serve ao teclado do Android.
- */
-const AVISO_DO_SAFARI = 'Viewport argument key "interactive-widget" not recognized and ignored.';
 
 interface Casa {
   /** Onde o servidor deste teste atende, com a barra no fim. */
@@ -21,6 +15,8 @@ interface Casa {
   /** Abre abas de pessoas diferentes, que não podem dar erro nem falar com outro endereço. */
   abrir: (caminho: string, opcoes?: BrowserContextOptions) => Promise<Page>;
 }
+
+const expect = esperar.configure({ timeout: 15_000 });
 
 const test = base.extend<Casa>({
   // O Playwright lê daqui o que a fixture pede, e esta não pede nada.
@@ -38,13 +34,7 @@ const test = base.extend<Casa>({
       const pessoa = await browser.newContext(opcoes);
       pessoas.push(pessoa);
       const aba = await pessoa.newPage();
-      aba.on('pageerror', (erro) => problemas.push(erro.message));
-      aba.on('console', (m) => {
-        if (m.type() === 'error' && m.text() !== AVISO_DO_SAFARI) problemas.push(m.text());
-      });
-      aba.on('request', (r) => {
-        if (!r.url().startsWith(endereco) && !r.url().startsWith('data:')) problemas.push(r.url());
-      });
+      vigiar(aba, endereco, problemas);
       await aba.goto(endereco + caminho);
       return aba;
     });
@@ -112,6 +102,9 @@ async function conferirFim(aba: Page) {
     await expect(aba.getByRole('heading', { name: objetivo })).toBeVisible();
   }
 }
+
+test.use({ actionTimeout: 15_000 });
+test.setTimeout(120_000);
 
 test('treino no celular, do apelido ao placar', async ({ abrir }) => {
   const aba = await abrir('', { viewport: { width: 390, height: 780 }, hasTouch: true });

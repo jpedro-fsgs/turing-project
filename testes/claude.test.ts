@@ -10,6 +10,7 @@ import {
 } from '../jogo/cerebro-modelo.ts';
 import { comReserva } from '../jogo/cerebro-reserva.ts';
 import { arrumarMensagem, pedirElenco, pedirMensagem, pedirVoto } from '../jogo/prompt.ts';
+import { CONFIG_PADRAO } from '../jogo/regras.ts';
 import { RelogioFalso } from '../jogo/relogio.ts';
 import { sorteioComSemente } from '../jogo/sorteio.ts';
 import {
@@ -35,7 +36,14 @@ import {
 import type { IncomingHttpHeaders, IncomingMessage, Server, ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { Perguntar } from '../jogo/cerebro-modelo.ts';
-import type { Contexto, ContextoDoElenco, Fase, RodadaLembrada, Sorteio } from '../jogo/tipos.ts';
+import type {
+  Config,
+  Contexto,
+  ContextoDoElenco,
+  Fase,
+  RodadaLembrada,
+  Sorteio,
+} from '../jogo/tipos.ts';
 
 type Resposta = [codigo: number, dados: unknown];
 
@@ -328,6 +336,36 @@ test('o texto dos jogadores vai como dado, sem quebrar o formato', () => {
   }
 });
 
+test('o pedido conta as regras que a sala escolheu', () => {
+  const regras = (config: Partial<Config>) =>
+    pedirMensagem(contexto({ config: { ...CONFIG_PADRAO, ...config } })).agora;
+  assert.match(regras({ modo: 'eliminacao', ias: 1 }), /mais votos sai\.\nA IA tem uma vida extra/);
+  assert.match(regras({ modo: 'eliminacao', ias: 2 }), /quando tira as duas IAs/);
+  assert.match(regras({ estilo: 'normalizado' }), /tudo em minúsculas e sem acento/);
+  assert.doesNotMatch(regras({}), /eliminação|vida extra|sem acento/);
+});
+
+test('sem pergunta, o pedido fala em conversa livre', () => {
+  const comeco = { fala: 0, falas: [[]], pergunta: null };
+  const { memoria, agora } = pedirMensagem(
+    contexto({ ...comeco, anteriores: [{ ...PASSADA, pergunta: null, voto: 'nenhuma' }] }),
+  );
+  assert.match(agora, /não tem pergunta: é conversa livre/);
+  assert.match(agora, /para puxar conversa\./);
+  assert.doesNotMatch(agora, /Mensagens da fala/);
+  assert.match(memoria[0], /\nEra conversa livre\.\n/);
+  assert.match(memoria[0], /Você votou em nenhuma IA\./);
+  const elenco = pedirElenco({ ...contexto(comeco), personagens: [] }).agora;
+  assert.match(elenco, /mensagem de cada personagem para puxar conversa\./);
+  const comPergunta = pedirElenco({ ...contexto({ fala: 0, falas: [[]] }), personagens: [] }).agora;
+  assert.match(comPergunta, /cada personagem respondendo à pergunta\./);
+});
+
+test('com duas IAs, a memória diz os dois nomes', () => {
+  const ctx = contexto({ anteriores: [{ ...PASSADA, ias: ['sapo', 'raposa', 'voce'] }] });
+  assert.match(pedirMensagem(ctx).memoria[0], /a IA era Sapo, Raposa e você\./);
+});
+
 test('a memória não conta quem era a IA quando o jogo não contou', () => {
   const contar = (mudanca: Partial<RodadaLembrada>) =>
     pedirMensagem(contexto({ anteriores: [{ ...PASSADA, ...mudanca }] })).memoria[0];
@@ -372,8 +410,10 @@ test('o voto volta como identidade, venha como vier o nome', async () => {
   assert.deepEqual(await cerebro().votar(contexto({ semIaPossivel: true }), pedido()), {
     voto: 'nenhuma',
   });
-  responder.mensagem = () => [200, dizer({ voto: 'Sapo' })];
-  await assert.rejects(cerebro().votar(contexto(), pedido()), RespostaInutil);
+  for (const voto of ['Sapo', '?!', 42]) {
+    responder.mensagem = () => [200, dizer({ voto })];
+    await assert.rejects(cerebro().votar(contexto(), pedido()), RespostaInutil);
+  }
 });
 
 test('a mensagem do modelo é ajeitada para o jogo', () => {

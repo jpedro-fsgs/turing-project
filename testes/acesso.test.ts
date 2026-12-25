@@ -43,6 +43,8 @@ test('o endereço de quem chega: só se acredita no que um proxy de confiança a
     ['127.0.0.1', 'lixo', 1, null, 'cabeçalho ilegível'],
     ['2001:db8:1:2:aaaa::1', undefined, 1, '2001:db8:1:2::/64', 'IPv6 vale pela faixa'],
     ['2001:db8:1:2::ffff', undefined, 1, '2001:db8:1:2::/64', 'outro da mesma casa'],
+    ['2001:db8::', undefined, 1, '2001:db8:0:0::/64', 'IPv6 abreviado no fim'],
+    ['::2', undefined, 1, '0:0:0:0::/64', 'IPv6 abreviado no começo'],
     [undefined, undefined, 1, null, 'conexão que já caiu'],
   ];
   for (const [direto, repassado, proxies, esperado, caso] of casos) {
@@ -79,6 +81,7 @@ test('o endereço da página não deixa ninguém escrever no HTML', () => {
     'https://jogo.org',
   );
   assert.equal(de({ host: '"><script>alert(1)</script>' }), '');
+  assert.equal(de({}), '', 'pedido sem dizer a quem');
   assert.equal(de({ host: 'qualquer' }, 'https://jogo.org'), 'https://jogo.org');
 });
 
@@ -175,9 +178,10 @@ test('no servidor: senha para abrir sala, teto por endereço, tentativas e orige
     assert.equal((await beto.resposta()).tipo, 'ficha');
 
     // Um site alheio não joga pelo navegador de quem o visita.
-    const estado = (origin: string) =>
+    const estado = (origin: string, caminho = '/ws', ip = '198.51.100.3') =>
       new Promise<number | undefined>((ok) => {
-        const ws = new WebSocket(`ws://127.0.0.1:${porta}/ws`, { headers: { origin } });
+        const headers = { origin, ...de(ip) };
+        const ws = new WebSocket(`ws://127.0.0.1:${porta}${caminho}`, { headers });
         ws.on('open', () => {
           ok(101);
           ws.close();
@@ -188,10 +192,18 @@ test('no servidor: senha para abrir sala, teto por endereço, tentativas e orige
     assert.equal(await estado(`http://127.0.0.1:${porta}`), 101);
     assert.equal(await estado('https://outro.exemplo'), 403);
     assert.equal(await estado('https://outro.exemplo'), 403);
+    assert.equal(await estado(`http://127.0.0.1:${porta}`, '/outro-caminho'), 404);
     assert.equal(
       avisos.filter((a) => a.includes('ENDERECO_PUBLICO=https://outro.exemplo')).length,
       1,
     );
+
+    // Nem abre conexão sem parar. Quem está em outro endereço não paga por isso.
+    const casa = '198.51.100.4';
+    await Promise.all(Array.from({ length: 120 }, () => ligar(porta, null, de(casa))));
+    const pagina = `http://127.0.0.1:${porta}`;
+    assert.equal(await estado(pagina, '/ws', casa), 429);
+    assert.equal(await estado(pagina), 101);
   } finally {
     await servidor.desligar();
   }

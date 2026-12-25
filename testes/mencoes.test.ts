@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { filtrarIdentidades, mencaoEmAndamento } from '../jogo/mencoes.ts';
+import { LIMITE_TEXTO } from '../jogo/regras.ts';
 import { aplicarSugestao, sugerir } from '../jogo/sugestoes.ts';
 import { limparRascunho } from '../jogo/texto.ts';
 import type { Identidade } from '../jogo/tipos.ts';
@@ -42,6 +43,25 @@ test('toda sugestão oferecida pode ser aplicada, e só acrescenta texto', () =>
     }
   }
   assert.equal(aplicarSugestao('oi ', 'palavra que ninguém ofereceu'), null);
+  assert.equal(aplicarSugestao('oi ', 42), null);
+  assert.equal(aplicarSugestao('fund', 'intrinsecamente'), null, 'não é o que se escrevia');
+});
+
+test('sugestão que não cabe na mensagem não é oferecida nem aceita', () => {
+  const cheio = (sobra: number) => `${'a '.repeat(100).slice(0, LIMITE_TEXTO - sobra - 7)} intrin`;
+  const palavra = 'intrinsecamente';
+  // A palavra troca as seis letras escritas e leva um espaço.
+  const falta = palavra.length + 1 - 6;
+  assert.equal(aplicarSugestao(cheio(falta), palavra)?.length, LIMITE_TEXTO);
+  assert.equal(aplicarSugestao(cheio(falta - 1), palavra), null);
+  assert.ok(sugerir(cheio(falta)).includes(palavra));
+  assert.ok(!sugerir(cheio(falta - 1)).includes(palavra));
+});
+
+test('o limite de letras não parte um emoji ao meio', () => {
+  assert.equal(limparRascunho(`${'a'.repeat(LIMITE_TEXTO - 1)}🦊`), 'a'.repeat(LIMITE_TEXTO - 1));
+  const justo = `${'a'.repeat(LIMITE_TEXTO - 2)}🦊`;
+  assert.equal(limparRascunho(`${justo}b`), justo);
 });
 
 test('o rascunho limpo não tem espaço repetido nem caractere escondido', () => {
