@@ -84,7 +84,9 @@ test('a releitura mostra o que cada mensagem teve de diferente', async ({ mesa }
   await mesa.ate('leitura');
   const alvo = mensagens(ana).filter({ hasText: 'da pessoa 1' });
   await alvo.getByRole('button').click();
-  await ana.getByRole('button', { name: 'Apagar', exact: true }).click();
+  await mesa.receber({ tipo: 'apagar' }, () =>
+    ana.getByRole('button', { name: 'Apagar', exact: true }).click(),
+  );
   await ana.getByRole('button', { name: 'Fechar', exact: true }).click();
   for (let rodada = 2; rodada <= 3; rodada++) {
     await mesa.relogio.ate(
@@ -155,7 +157,9 @@ test('encerrada antes da hora, a partida diz quem encerrou e não inventa venced
   const { ana, sala, outros } = await jogar(mesa);
   const beto = await mesa.abrir(`?sala=${sala}`);
   await beto.getByLabel('Seu apelido').fill('Beto');
-  await beto.getByRole('button', { name: 'Entrar na sala' }).click();
+  await mesa.receber({ tipo: 'entrar' }, () =>
+    beto.getByRole('button', { name: 'Entrar na sala' }).click(),
+  );
   await mesa.ate('escrita');
   await dizer(mesa, ana, 'sou a ana');
   await falar(mesa, outros);
@@ -214,7 +218,9 @@ test.describe('num servidor que grava', () => {
     const gravar = ana.getByRole('switch', { name: 'Gravar a partida para estudo' });
     await expect(gravar).toBeChecked();
     await mesa.receber({ tipo: 'config', config: { registrar: false } }, () => gravar.uncheck());
-    await ana.getByRole('button', { name: 'Começar partida' }).click();
+    await mesa.receber({ tipo: 'iniciar' }, () =>
+      ana.getByRole('button', { name: 'Começar partida' }).click(),
+    );
     await irAoPlacar(mesa, ana, outros);
     await expect(ana.getByRole('heading', { name: 'Placar' })).toBeVisible();
     await expect(gravada).toHaveCount(0);

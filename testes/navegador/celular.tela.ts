@@ -60,7 +60,7 @@ test('em nenhuma largura a página passa da borda, e todo alvo tem tamanho de to
   await mesa.ate('votacao');
   await ana.getByRole('radio').first().check();
   await conferir(ana);
-  await votar(ana).click();
+  await mesa.receber({ tipo: 'votar' }, () => votar(ana).click());
   await mesa.ate('revelacao');
   await conferir(ana);
   await ana.getByRole('button', { name: 'Encerrar partida' }).click();
