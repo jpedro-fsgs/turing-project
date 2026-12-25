@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { after, before } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { RAIZ } from '../ferramentas/construir.ts';
 import { RelogioFalso } from '../jogo/relogio.ts';
 import { apagarPartida, criarRegistro, juntarPartidas } from '../servidor/registro.ts';
 import type { Registro } from '../jogo/registro.ts';
@@ -26,14 +26,18 @@ const arquivos = (pasta: string) => readdir(join(pasta, 'partidas'));
 const semFalha = (erro: unknown) => assert.fail(String(erro));
 
 /** A linha de comando, como quem cuida do servidor a usa. */
-const dados = (pasta: string, ...args: string[]) =>
-  new Promise<{ codigo: unknown; saida: string; erros: string }>((ok) => {
-    const cli = fileURLToPath(new URL('../servidor/dados.ts', import.meta.url));
-    const env = { ...process.env, PASTA_DADOS: pasta };
-    execFile(process.execPath, [cli, ...args], { env }, (erro, saida, erros) =>
-      ok({ codigo: erro?.code ?? 0, saida, erros }),
-    );
-  });
+const rodar =
+  (programa: string) =>
+  (pasta: string, ...args: string[]) =>
+    new Promise<{ codigo: unknown; saida: string; erros: string }>((ok) => {
+      const env = { ...process.env, PASTA_DADOS: pasta };
+      execFile(process.execPath, [join(RAIZ, programa), ...args], { env }, (erro, saida, erros) =>
+        ok({ codigo: erro?.code ?? 0, saida, erros }),
+      );
+    });
+const dados = rodar('servidor/dados.ts');
+/** O que o build monta, e que é só o que há na imagem Docker. */
+const dadosProntos = rodar('dist/dados.js');
 
 test('cada partida é um arquivo, que só quem roda o servidor lê', async () => {
   const pasta = join(raiz, 'gravar');
@@ -60,7 +64,7 @@ test('cada partida é um arquivo, que só quem roda o servidor lê', async () =>
   const destino = join(raiz, 'juntas');
   assert.equal(await juntarPartidas(pasta, destino), 2);
   const copia = join(raiz, 'juntas-pela-linha-de-comando');
-  const { codigo, saida } = await dados(pasta, 'juntar', copia);
+  const { codigo, saida } = await dadosProntos(pasta, 'juntar', copia);
   assert.equal(codigo, 0);
   assert.match(saida, /^2 partidas copiadas para .*juntas-pela-linha-de-comando\.\n/);
   assert.deepEqual(await readdir(copia), ['mensagens.jsonl', 'partidas.jsonl']);
@@ -95,14 +99,19 @@ test('apagar pelo número tira aquela partida, e só ela', async () => {
   assert.equal(await apagarPartida(pasta, 'BBBB-2222'), false);
   assert.equal(await apagarPartida(pasta, '../../etc'), false);
 
-  const [certo, errado, uso] = [
+  const [certo, errado, uso, usoPronto] = [
     await dados(pasta, 'apagar', ' k7qf-3mxd '),
-    ...(await Promise.all([dados(pasta, 'apagar', 'ZZZZ-9999'), dados(pasta)])),
+    ...(await Promise.all([
+      dados(pasta, 'apagar', 'ZZZZ-9999'),
+      dados(pasta),
+      dadosProntos(pasta),
+    ])),
   ];
   assert.deepEqual([certo.codigo, certo.saida], [0, 'Partida K7QF-3MXD apagada.\n']);
   assert.equal(errado.codigo, 1);
   assert.match(errado.erros, /Não há partida ZZZZ-9999/);
-  assert.match(uso.erros, /apagar NÚMERO/);
+  assert.match(uso.erros, /npm run dados -- apagar NÚMERO/);
+  assert.match(usoPronto.erros, /node dist\/dados\.js apagar NÚMERO/);
   assert.deepEqual(await arquivos(pasta), ['2026-12-20_CCCC-3333.json']);
 });
 
