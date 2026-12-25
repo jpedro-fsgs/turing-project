@@ -214,3 +214,62 @@ export const DESENHOS: Readonly<Record<Autor | 'ia', readonly string[]>> = Objec
     '..##...##..',
   ],
 });
+
+/**
+ * A logo. À esquerda, uma pessoa fantasiada de robô, com o rosto no recorte da caixa; à
+ * direita, um robô fantasiado de pessoa, de peruca torta e bigode. "+" é o que é de
+ * gente, "#" o que é de lata, e "o" o olho que acende.
+ */
+export const LOGO: readonly string[] = [
+  '...##...........+++++...',
+  '...##.........+++++++++.',
+  '.....#.......+++++++.++.',
+  '.....#.......++++++.++++',
+  '......#......+++++.+++++',
+  '.##########.#.++++++.+++',
+  '.##########.##..+++.++++',
+  '.###+++++++.#####..+++++',
+  '.##++++++++.########.+++',
+  '.##++...+++.########.+++',
+  '.##++++++++.##....##.+++',
+  '###+++..+++.##.oo.##.++.',
+  '###+++..+++.##.oo.####+.',
+  '###++++++++.##....#####.',
+  '###++++++++.##########..',
+  '.##+.++++++.++####++##..',
+  '.##++.......+++++++###..',
+  '.##++++++++.+++++++###..',
+  '.###+++++++.#++++++###..',
+  '.##########.##########..',
+  '.###.#.#.##.##.#.#.###..',
+  '.##########.##########..',
+];
+
+/** A logo com menos pontos, para onde a outra não se leria: a aba do navegador e as barras. */
+export const LOGO_PEQUENA: readonly string[] = [
+  '.##......++++.',
+  '.##.....+++++.',
+  '...#...+++++++',
+  '######..++++++',
+  '######.##..+++',
+  '#+++++.#####.+',
+  '#++..+.#....#+',
+  '#++..+.#.oo.#+',
+  '#+++++.#.oo.##',
+  '#.++++.#....##',
+  '#+.....++++##.',
+  '#+++++.+++++#.',
+  '######.######.',
+  '######.######.',
+];
+
+/** Os pontos de uma tinta só, como o caminho de um SVG em que cada ponto mede 1. */
+export function tracar(linhas: readonly string[], tinta = '#') {
+  let caminho = '';
+  for (const [y, linha] of linhas.entries()) {
+    for (const { 0: trecho, index: x } of linha.matchAll(/(.)\1*/g)) {
+      if (trecho[0] === tinta) caminho += `M${x} ${y}h${trecho.length}v1H${x}z`;
+    }
+  }
+  return caminho;
+}

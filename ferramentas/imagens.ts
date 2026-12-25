@@ -1,30 +1,30 @@
-// Desenha as imagens que não são SVG: npm run imagens
+// Desenha as imagens do jogo: npm run imagens
 //
+//   publico/img/favicon.svg   o ícone da aba
+//   publico/img/app-*.png     o ícone do aplicativo
 //   publico/img/previa.png    acompanha o convite nos apps de mensagem
-//   publico/img/app-*.png     o ícone do aplicativo, a partir do favicon
 //   publico/img/tela-*.png    o que o Android mostra antes de instalar
 //   docs/partida.png          a do README
 //
-// Usa as fontes, as cores e os bichos do próprio jogo: rode de novo se algum mudar.
-import { readFile } from 'node:fs/promises';
+// Usa as fontes, as cores e os desenhos do próprio jogo: rode de novo se algum mudar.
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { build } from 'esbuild';
 import { chromium } from 'playwright/test';
+import { LOGO } from '../app/desenhos.ts';
 import { campo, dizer } from '../testes/navegador/jogadas.ts';
 import { comMesa } from '../testes/navegador/mesa.ts';
 import { NO_NAVEGADOR, RAIZ, construirSite } from './construir.ts';
+import { ICONES, montarFavicon, montarIcone } from './icone.ts';
 import type { Browser, BrowserContextOptions, Page } from 'playwright/test';
 import type { Mesa } from '../testes/navegador/mesa.ts';
 
 const PUBLICAS = join(RAIZ, 'publico/img');
 
 const ESTILO = `
-  .previa { display: grid; align-content: space-between; height: 630px; padding: 72px 80px; background: var(--fundo); }
-  .previa h1 { font: 800 128px/1 var(--font-display); letter-spacing: -0.025em; color: var(--texto); }
-  .previa p { margin-top: 28px; font: 500 44px/56px var(--font-sans); color: var(--texto-2); }
-  .previa ul { display: flex; justify-content: space-between; }
-  .previa .avatar { width: 136px; height: 136px; }
-  .previa .avatar svg { width: 88px; height: 88px; }
+  .previa { display: flex; align-items: center; justify-content: space-between; height: 630px; padding: 0 80px; background: var(--fundo); color: var(--texto); }
+  .previa h1 { font: 800 136px/124px var(--font-display); letter-spacing: -0.025em; }
+  .previa p { margin-top: 36px; font: 500 42px/54px var(--font-sans); color: var(--texto-2); }
 `;
 
 async function guardar(aba: Page, caminho: string, opcoes = {}) {
@@ -50,34 +50,13 @@ async function desenharPrevia(mesa: Mesa) {
   await guardar(aba, join(PUBLICAS, 'previa.png'));
 }
 
-/**
- * Cada sistema recorta o ícone de um jeito. O iPhone arredonda os cantos e pinta de preto o
- * que for transparente. O Android pode cortar um círculo com 80% do lado.
- */
-const ICONES = [
-  { nome: 'app-192.png', lado: 192, cantos: true, sinal: 1 },
-  { nome: 'app-512.png', lado: 512, cantos: true, sinal: 1 },
-  { nome: 'app-cheio.png', lado: 512, cantos: false, sinal: 0.78 },
-  { nome: 'app-apple.png', lado: 180, cantos: false, sinal: 0.86 },
-];
-
 async function desenharIcones(navegador: Browser) {
-  const favicon = await readFile(join(PUBLICAS, 'favicon.svg'), 'utf8');
-  for (const icone of ICONES) {
-    const { nome, lado } = icone;
+  await writeFile(join(PUBLICAS, 'favicon.svg'), await montarFavicon());
+  for (const [nome, medidas] of Object.entries(ICONES)) {
+    const { lado } = medidas;
     const aba = await navegador.newPage({ viewport: { width: lado, height: lado } });
-    await aba.setContent(`<style>body { margin: 0 } svg { display: block }</style>${favicon}`);
-    await aba.locator('svg').evaluate((svg, { lado: medida, cantos, sinal }) => {
-      svg.setAttribute('width', String(medida));
-      svg.setAttribute('height', String(medida));
-      if (!cantos) svg.querySelector('rect')?.removeAttribute('rx');
-      const g = svg.querySelector('g');
-      const deAntes = g?.getAttribute('transform') ?? '';
-      g?.setAttribute(
-        'transform',
-        `translate(16 16) scale(${sinal}) translate(-16 -16) ${deAntes}`,
-      );
-    }, icone);
+    const icone = await montarIcone(LOGO, medidas);
+    await aba.setContent(`<style>body { margin: 0 } svg { display: block }</style>${icone}`);
     await guardar(aba, join(PUBLICAS, nome), { omitBackground: true });
     await aba.close();
   }

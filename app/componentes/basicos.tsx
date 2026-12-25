@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
-import { DESENHOS } from '../desenhos.ts';
-import { MARCA } from '../imagens.ts';
+import { DESENHOS, LOGO, LOGO_PEQUENA, tracar } from '../desenhos.ts';
 import { lembrar } from './lembrar.tsx';
 
 /** Traços de 1,5 px, em `currentColor`. */
@@ -43,14 +42,7 @@ export function Icone({ nome }: { nome: keyof typeof ICONES }) {
 }
 
 const CAMINHOS: ReadonlyMap<string, string> = new Map(
-  Object.entries(DESENHOS).map(([nome, linhas]) => [
-    nome,
-    linhas
-      .flatMap((linha, y) =>
-        [...linha.matchAll(/#+/g)].map((m) => `M${m.index} ${y}h${m[0].length}v1H${m.index}z`),
-      )
-      .join(''),
-  ]),
+  Object.entries(DESENHOS).map(([nome, linhas]) => [nome, tracar(linhas)]),
 );
 
 /**
@@ -87,7 +79,7 @@ export function ImagemDoTema({
   alt,
   ...medidas
 }: {
-  de: typeof MARCA;
+  de: Readonly<{ escura: string; clara: string }>;
   alt: string;
   width?: number;
   height: number;
@@ -100,16 +92,36 @@ export function ImagemDoTema({
   );
 }
 
-/** O sinal do jogo, sem o nome. */
-export function Sinal({ lado }: { lado: number }) {
-  return <ImagemDoTema de={MARCA} alt="" width={lado} height={lado} />;
-}
+/** A logo, sem o nome. Um ponto do desenho ocupa sempre um número inteiro de px. */
+export const Logo = lembrar(function Logo({
+  linhas = LOGO,
+  ponto,
+}: {
+  linhas?: readonly string[];
+  ponto: number;
+}) {
+  const [largura, altura] = [linhas[0].length, linhas.length];
+  return (
+    <svg
+      class="logo"
+      viewBox={`0 0 ${largura} ${altura}`}
+      width={largura * ponto}
+      height={altura * ponto}
+      shape-rendering="crispEdges"
+      aria-hidden="true"
+    >
+      <path d={tracar(linhas)} />
+      <path class="logo__gente" d={tracar(linhas, '+')} />
+      <path class="logo__olho" d={tracar(linhas, 'o')} />
+    </svg>
+  );
+});
 
 /** O nome do produto, como o Alvorada pede: caixa baixa e ponto carmesim. */
 export const Marca = lembrar(function Marca() {
   return (
     <>
-      <Sinal lado={24} />
+      <Logo linhas={LOGO_PEQUENA} ponto={2} />
       <span>
         turing & turning<span class="sinal">.</span>
       </span>

@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import test from 'node:test';
+import { LOGO } from '../app/desenhos.ts';
 import { FUNDOS } from '../app/tema.ts';
+import { ICONES, montarFavicon } from '../ferramentas/icone.ts';
 import { existe } from './apoio.ts';
 
 const SITE = new URL('../dist/site/', import.meta.url);
@@ -86,6 +88,23 @@ test('a barra do celular tem a cor do fundo de cada tema', async () => {
   const { background_color, theme_color } = await lerManifesto();
   assert.deepEqual([background_color, theme_color], [escuro, escuro]);
   assert.ok((await ler('index.html')).includes(`name="theme-color" content="${escuro}"`));
+});
+
+test('o ícone da aba é a logo que está no jogo', async () => {
+  const guardado = await readFile(new URL('img/favicon.svg', SITE), 'utf8');
+  assert.equal(guardado, await montarFavicon(), 'rode npm run imagens');
+});
+
+test('o ícone que o Android recorta em círculo mostra a logo inteira', () => {
+  const { lado, ponto } = ICONES['app-cheio.png'];
+  const [largura, altura] = [LOGO[0].length, LOGO.length];
+  for (const [y, linha] of LOGO.entries()) {
+    for (const { index: x } of linha.matchAll(/[^.]/g)) {
+      // O canto do ponto que fica mais longe do meio.
+      const longe = [largura / 2 - x, altura / 2 - y].map((d) => Math.max(d, 1 - d));
+      assert.ok(Math.hypot(...longe) * ponto <= lado * 0.4, `${x}, ${y}`);
+    }
+  }
 });
 
 test('os ícones e as fotos do aplicativo têm as medidas que o manifesto diz', async () => {

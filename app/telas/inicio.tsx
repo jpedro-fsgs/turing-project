@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { LIMITE_NOME } from '../../jogo/regras.ts';
 import { limparCodigo } from '../../jogo/texto.ts';
-import { Alerta, Icone, ImagemDoTema, Sinal, useFocoInicial } from '../componentes/basicos.tsx';
+import { Alerta, Icone, ImagemDoTema, Logo, useFocoInicial } from '../componentes/basicos.tsx';
 import { Instalar } from '../componentes/instalar.tsx';
 import { Pontuacao } from '../componentes/regras.tsx';
 import { ASSINATURA } from '../imagens.ts';
@@ -143,7 +143,7 @@ export function TelaInicio({
     <div class="av-app inicio">
       <main class="inicio__corpo">
         <header class="inicio__marca">
-          <Sinal lado={56} />
+          <Logo ponto={3} />
           <h1 ref={titulo} tabindex={-1}>
             turing & turning<span class="sinal">.</span>
           </h1>

@@ -210,6 +210,19 @@ dialog.av-modal::backdrop {
   background: rgba(14, 14, 18, 0.45);
 }
 
+/* ─── A logo ────────────────────────────────────────────────────────────── */
+
+.logo {
+  flex: none;
+  fill: currentColor;
+}
+.logo__gente {
+  fill: var(--primaria);
+}
+.logo__olho {
+  fill: var(--sinal);
+}
+
 /* ─── Início ────────────────────────────────────────────────────────────── */
 
 .inicio__corpo {
