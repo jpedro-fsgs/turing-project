@@ -1,3 +1,5 @@
+<img src="publico/img/app-192.png" alt="A logo: meio rosto é de uma pessoa fantasiada de robô, e o outro meio, de um robô fantasiado de pessoa." width="96">
+
 # turing & turning
 
 Um jogo de conversa em que todo mundo é gente, menos um. Há dois jeitos de se dar
@@ -28,6 +30,20 @@ ant auth login   # ou defina ANTHROPIC_API_KEY; ant CLI: https://platform.claude
 ```
 
 Num servidor, ponha a chave no `.env`. O `.env.example` traz todas as opções.
+
+## No celular
+
+O jogo vai para a tela inicial e abre como aplicativo, sem a barra do navegador:
+
+- **No Android**, toque em **Instalar**, no começo do jogo.
+- **No iPhone e no iPad**, toque em **Compartilhar** e em **Adicionar à Tela de Início**.
+
+Instalado, o treino funciona sem internet, com frases prontas. As salas precisam do
+servidor. Durante a partida a tela não apaga, e quem fecha o aplicativo sem querer
+volta para a mesma sala, se não demorar mais de meia hora.
+
+O jogo abre do Chrome e do Edge 108, do Firefox 121 e do Safari 16 em diante. A
+primeira visita baixa menos de 120 KB, e as seguintes, quase nada.
 
 ## Como é uma rodada
 
@@ -99,8 +115,9 @@ Para atualizar, rode o mesmo comando. O servidor para de abrir salas e espera at
 minutos pelas partidas em andamento, então a troca pode demorar.
 
 Na frente do jogo, use um proxy com HTTPS que repasse WebSocket. Fora do
-`localhost`, os navegadores só copiam o convite com um clique em página HTTPS;
-sem ela, o link aparece para ser copiado à mão. Com o Caddy, num domínio próprio:
+`localhost`, os navegadores só deixam instalar o jogo, manter a tela acesa e copiar o
+convite com um clique em página HTTPS; sem ela, o link aparece para ser copiado à
+mão. Com o Caddy, num domínio próprio:
 
 ```
 jogo.exemplo.com {
@@ -270,12 +287,12 @@ antes de convidar desconhecidos.
 
 ```
 jogo/           regras, partida e sala; roda no servidor e no navegador
-app/            telas e componentes, em Preact, e o estilo
+app/            telas e componentes, em Preact, o estilo e o que fica guardado no aparelho
 servidor/       HTTP, WebSocket, Claude e gravação
 publico/        o que o site serve sem mexer, como as imagens
 demo/           a página do treino sem servidor
-testes/         unidade, integração, partidas inteiras e navegador
-ferramentas/    o que monta o site e gera a imagem do convite
+testes/         unidade, integração, partidas inteiras, navegador e desempenho
+ferramentas/    o que monta o site e desenha as imagens
 docs/           o estudo do BPE
 dist/           o que vai ao ar, montado por npm run build
 ```
@@ -288,18 +305,47 @@ assim que os testes jogam dezenas delas em segundos.
 site e o servidor em `dist/`.
 
 ```bash
-npm run dev          # refaz o site e reinicia o servidor quando um arquivo muda
-npm test             # PARTIDAS=500 npm test joga uma bateria maior
-npm run tipos        # confere os tipos
-npm run lint         # confere o código e a formatação
-npm run navegador    # partidas em Chromium, Firefox e WebKit; antes, npx playwright install
-npm run desempenho   # mede servidor, rede e celular fraco, e reclama do que passar do limite
-npm run formatar     # arruma o código
+npm run dev        # refaz o site e reinicia o servidor quando um arquivo muda
+npm run tipos      # confere os tipos
+npm run lint       # confere o código e a formatação
+npm run formatar   # arruma a formatação
+npm run imagens    # desenha de novo os ícones, a imagem do convite e a deste texto
 ```
 
-A cada push, o GitHub Actions roda testes, tipos e navegadores com o Node da imagem
-Docker, e repete testes e tipos no Node 22. O Dependabot abre pedidos de atualização das
-dependências.
+A logo e os bichos são feitos de pontos, em `app/desenhos.ts`. Quem mudar a logo roda
+`npm run imagens`, e os ícones mudam junto.
+
+## Testes
+
+```bash
+npm test                      # regras, servidor e partidas inteiras; PARTIDAS=500 npm test joga mais
+npm run navegador             # as telas, em Chromium, Firefox e WebKit
+npm run navegador:antigos     # uma partida no Chrome 108, no Firefox 121 e no Safari 16
+npm run cobertura             # o mesmo que npm test, e quanto do código ele exercita
+npm run cobertura:navegador   # o mesmo para as telas, só no Chromium
+npm run desempenho            # servidor cheio, rede e celular fraco
+```
+
+Os de tela usam os navegadores do Playwright: antes da primeira vez, `npx playwright
+install`. Os antigos vêm em imagens Docker, na primeira vez que se pede. A cobertura tem
+mínimo, de 99% das linhas do jogo e do servidor e de 95% do código das telas. O
+desempenho tem limite, e o que passa dele reprova:
+
+| O que se mede | Limite |
+|---|---|
+| Primeira visita e as seguintes | 120 KB e 2 KB |
+| Tela pronta num celular fraco, com 4G ruim | 2,5 s, ou 1 s se o jogo já está guardado |
+| Da tecla à letra, no mesmo celular | 0,2 s |
+| Um quadro, com onze mensagens saindo ao mesmo tempo | 0,1 s |
+| Servidor com 50 salas cheias | 40% de um processador e 250 MB |
+| Rede, por pessoa e rodada | 30 KB |
+
+A cada push, o GitHub Actions confere lint e tipos, roda os testes no Node 22 e no da
+imagem Docker, joga nos navegadores de hoje e nos antigos, mede o desempenho e sobe a
+imagem com os comandos de [Pôr no ar](#pôr-no-ar). O Dependabot abre pedidos de
+atualização das dependências.
+
+## Design system
 
 `app/estilo/alvorada.css` é cópia fiel do `components/bundle.css` do Alvorada Apps,
 e `tokens.css` sai do `tokens.json`. Os dois vieram da versão 5, de 10/12/2026. Quando

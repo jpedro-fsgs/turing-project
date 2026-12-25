@@ -10,32 +10,33 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-# O jogo aceita do Node 22 em diante e vai ao ar com o da imagem Docker. A versão sai do
-# Dockerfile, para um pedido do Dependabot que a troque já ser testado com a nova.
+# O jogo aceita do Node 22 em diante e vai ao ar com o da imagem Docker, que é o que vale
+# onde não se diz outro.
 jobs:
+  codigo:
+    name: Lint e tipos
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/preparar
+      - run: npm run lint
+      - run: npm run tipos
+
   testes:
-    name: Testes e tipos no Node ${{ matrix.node }}
+    name: Testes no Node ${{ matrix.node || 'do Docker' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        node: ['22', do Docker]
+        node: ['22', '']
     steps:
       - uses: actions/checkout@v7
-      - name: Ler a versão do Node no Dockerfile
-        id: docker
-        run: |
-          versao=$(grep -oPm1 '^FROM node:\K\d+' Dockerfile)
-          echo "node=$versao" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-node@v7
+      - uses: ./.github/preparar
         with:
-          node-version: ${{ matrix.node == 'do Docker' && steps.docker.outputs.node || matrix.node }}
-          cache: npm
-      - run: npm ci
-      - run: npm run tipos
-      - run: npm run lint
-      - run: npm test
+          node: ${{ matrix.node }}
+      - run: npm run cobertura
 
   navegador:
     name: Partida no ${{ matrix.navegador }}
@@ -44,18 +45,53 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        navegador: [chromium, firefox, webkit]
+        # Só o Chromium sabe dizer quanto do código da página os testes rodaram.
+        include:
+          - navegador: chromium
+            comando: npm run cobertura:navegador
+          - navegador: firefox
+            comando: npm run navegador -- --project=firefox
+          - navegador: webkit
+            comando: npm run navegador -- --project=webkit
     steps:
       - uses: actions/checkout@v7
-      - name: Ler a versão do Node no Dockerfile
-        id: docker
-        run: |
-          versao=$(grep -oPm1 '^FROM node:\K\d+' Dockerfile)
-          echo "node=$versao" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-node@v7
+      - uses: ./.github/preparar
         with:
-          node-version: ${{ steps.docker.outputs.node }}
-          cache: npm
-      - run: npm ci
-      - run: npx playwright install --with-deps ${{ matrix.navegador }}
-      - run: npm run navegador -- --project=${{ matrix.navegador }}
+          navegador: ${{ matrix.navegador }}
+      - run: ${{ matrix.comando }}
+
+  antigos:
+    name: Partida nos navegadores antigos
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/preparar
+      - run: npm run navegador:antigos
+
+  desempenho:
+    name: Desempenho
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/preparar
+        with:
+          navegador: chromium
+      - run: npm run desempenho
+
+  # Os comandos do README para pôr no ar, do começo ao fim.
+  imagem:
+    name: Imagem Docker
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: cp .env.example .env
+      - run: docker compose up -d --build --wait
+      - run: curl -fsS http://localhost:3000/ http://localhost:3000/saude
+      - run: docker compose exec -T jogo node dist/dados.js juntar /tmp/estudo
+      # Sem partida em andamento, o servidor desliga na hora.
+      - run: timeout 30 docker compose down
+      - if: failure()
+        run: docker compose logs
