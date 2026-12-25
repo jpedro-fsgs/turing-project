@@ -1,0 +1,12 @@
+// Testes e ferramentas. A interface e o servidor têm cada um o seu, com o que existe lá.
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "target": "ES2024",
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "types": ["node"],
+    "jsx": "react-jsx",
+    "jsxImportSource": "preact"
+  },
+  "include": ["jogo", "ferramentas", "testes", "playwright.config.ts", "app/ambiente.d.ts"]
+}

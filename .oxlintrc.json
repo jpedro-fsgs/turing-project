@@ -1,0 +1,168 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc", "import", "react", "jsx-a11y", "node", "promise"],
+  "options": { "typeAware": true, "denyWarnings": true, "reportUnusedDisableDirectives": "error" },
+  "env": { "es2024": true },
+  "ignorePatterns": ["dist"],
+  "categories": { "correctness": "error", "suspicious": "error", "perf": "error" },
+  "settings": {
+    // O Preact aceita os nomes do HTML.
+    "jsx-a11y": { "attributes": { "for": ["for"] } }
+  },
+  "rules": {
+    // ── O que as famílias acima não trazem ──────────────────────────────────
+    "eqeqeq": "error",
+    "no-console": "error",
+    "no-param-reassign": "error",
+    "no-var": "error",
+    "object-shorthand": "error",
+    "prefer-const": "error",
+    "prefer-template": "error",
+    "import/first": "error",
+    "import/no-cycle": "error",
+    "import/no-duplicates": "error",
+    "react/button-has-type": "error",
+    "react/jsx-boolean-value": "error",
+    "react/self-closing-comp": "error",
+    "typescript/array-type": "error",
+    "typescript/consistent-type-imports": "error",
+    "typescript/no-deprecated": "error",
+    "typescript/no-explicit-any": "error",
+    "typescript/no-misused-promises": "error",
+    "typescript/no-non-null-assertion": "error",
+    "typescript/no-unsafe-argument": "error",
+    "typescript/no-unsafe-assignment": "error",
+    "typescript/no-unsafe-call": "error",
+    "typescript/no-unsafe-member-access": "error",
+    "typescript/no-unsafe-return": "error",
+    "typescript/only-throw-error": ["error", { "allowThrowingUnknown": true }],
+    "typescript/prefer-optional-chain": "error",
+    "typescript/prefer-readonly": "error",
+    "typescript/switch-exhaustiveness-check": "error",
+    "unicorn/prefer-node-protocol": "error",
+    "unicorn/throw-new-error": "error",
+
+    // ── O que não serve aqui ────────────────────────────────────────────────
+    // O JSX automático dispensa importar o React.
+    "react/react-in-jsx-scope": "off",
+    // O Preact escreve class, for e tabindex, como o HTML.
+    "react/no-unknown-property": "off",
+    // Supõem o compilador do React, que o Preact não usa.
+    "react/immutability": "off",
+    "react/refs": "off",
+    // As listas com índice só crescem no fim: a posição é a identidade.
+    "react/no-array-index-key": "off",
+    "react/no-unstable-nested-components": ["error", { "allowAsProps": true }],
+    // A lista de quem mencionar é um listbox, como o ARIA manda fazer.
+    "jsx-a11y/no-noninteractive-element-to-interactive-role": [
+      "error",
+      { "ul": ["listbox"], "li": ["option"] }
+    ],
+    // Uma coisa depois da outra é de propósito, no jogo e nos testes.
+    "no-await-in-loop": "off",
+    // toSorted() só existe do Chrome 110 em diante.
+    "unicorn/no-array-sort": "off",
+    // O estado não muda no lugar: copiar é o jeito.
+    "oxc/no-map-spread": "off",
+    // Uma função que só serve a outra fica perto dela.
+    "unicorn/consistent-function-scoping": "off",
+    // Anthropic.APIError é como o SDK pede que se use.
+    "import/no-named-as-default-member": "off",
+    // Quem confere os retornos é o compilador.
+    "typescript/consistent-return": "off",
+    "promise/always-return": "off",
+    // Diz ao compilador o que as regras do jogo garantem.
+    "typescript/no-unsafe-type-assertion": "off",
+    // role="status" num parágrafo vale tanto quanto <output>.
+    "jsx-a11y/prefer-tag-over-role": "off",
+    // Só com tabindex uma área que rola se alcança pelo teclado.
+    "jsx-a11y/no-noninteractive-tabindex": "off"
+  },
+  "overrides": [
+    {
+      // O jogo precisa dar o mesmo resultado com a mesma semente e o mesmo relógio.
+      "files": ["jogo/**"],
+      "rules": {
+        "no-restricted-globals": [
+          "error",
+          "setTimeout",
+          "setInterval",
+          "document",
+          "window",
+          "process"
+        ],
+        "no-restricted-properties": [
+          "error",
+          { "object": "Math", "property": "random", "message": "Use o Sorteio." },
+          { "object": "Date", "property": "now", "message": "Use o Relogio." },
+          { "object": "performance", "property": "now", "message": "Use o Relogio." }
+        ],
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "^node:|/(app|servidor)/",
+                "message": "O jogo não depende de quem o usa."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["jogo/relogio.ts"],
+      "rules": { "no-restricted-globals": "off", "no-restricted-properties": "off" }
+    },
+    {
+      "files": ["app/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "^node:|/servidor/",
+                "message": "A página não leva código do servidor."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["servidor/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [{ "regex": "/app/", "message": "O servidor não leva código da página." }]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "ferramentas/**",
+        "servidor/dados.ts",
+        "servidor/index.ts",
+        "testes/antigos/partida.ts",
+        "testes/desempenho/medida.ts"
+      ],
+      "rules": { "no-console": "off" }
+    },
+    {
+      "files": ["testes/**"],
+      "rules": {
+        "typescript/no-floating-promises": [
+          "error",
+          {
+            "allowForKnownSafeCalls": [
+              { "from": "package", "package": "node:test", "name": ["test", "describe", "default"] }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

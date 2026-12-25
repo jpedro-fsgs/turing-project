@@ -1,0 +1,147 @@
+// Partidas do começo ao fim, com o tempo correndo como no uso de verdade.
+import { expect as esperar, test as base } from 'playwright/test';
+import { lerConfig } from '../../servidor/config.ts';
+import { subir } from '../../servidor/index.ts';
+import { relogioRapido } from '../apoio.ts';
+import { PRESSA, jogar, placar, rodada } from './depressa.ts';
+import { vigiar } from './mesa.ts';
+import type { BrowserContext, BrowserContextOptions, Locator, Page } from 'playwright/test';
+
+interface Casa {
+  /** Onde o servidor deste teste atende, com a barra no fim. */
+  endereco: string;
+  /** Abre abas de pessoas diferentes, que não podem dar erro nem falar com outro endereço. */
+  abrir: (caminho: string, opcoes?: BrowserContextOptions) => Promise<Page>;
+}
+
+const expect = esperar.configure({ timeout: 15_000 });
+
+const test = base.extend<Casa>({
+  // O Playwright lê daqui o que a fixture pede, e esta não pede nada.
+  // oxlint-disable-next-line no-empty-pattern
+  endereco: async ({}, usar) => {
+    const config = lerConfig({ PORT: '0', MODELO_IA: 'nenhum', PASTA_DADOS: 'nenhuma' });
+    const servidor = await subir(config, { avisar: () => {}, relogio: relogioRapido(PRESSA) });
+    await usar(`http://localhost:${servidor.porta}/`);
+    await servidor.desligar();
+  },
+  abrir: async ({ browser, endereco }, usar) => {
+    const problemas: string[] = [];
+    const pessoas: BrowserContext[] = [];
+    await usar(async (caminho, opcoes) => {
+      const pessoa = await browser.newContext(opcoes);
+      pessoas.push(pessoa);
+      const aba = await pessoa.newPage();
+      vigiar(aba, endereco, problemas);
+      await aba.goto(endereco + caminho);
+      return aba;
+    });
+    for (const pessoa of pessoas) await pessoa.close();
+    expect(problemas).toEqual([]);
+  },
+});
+
+/** A rodada que passou está à mão, com o que a pessoa escreveu e quem era a IA. */
+async function conferirMemoria(aba: Page, mensagem: string) {
+  await aba.getByText('Rodadas passadas', { exact: true }).click();
+  const passada = aba.locator('details[open]');
+  await expect(passada.locator('.mensagem--voce')).toContainText(mensagem);
+  await expect(passada.getByText('IA', { exact: true })).toBeVisible();
+}
+
+/** Até onde o menu do celular aparece nos primeiros quadros da sala. Fechado, ele fica fora da tela. */
+const espiarGaveta = (aba: Page) =>
+  aba.evaluate(
+    () =>
+      new Promise<number>((pronto) => {
+        const bordas: number[] = [];
+        const olhar = () => {
+          const gaveta = document.querySelector('.av-lateral');
+          if (gaveta) bordas.push(gaveta.getBoundingClientRect().right);
+          if (bordas.length < 5) requestAnimationFrame(olhar);
+          else pronto(Math.max(...bordas));
+        };
+        olhar();
+      }),
+  );
+
+/** O fim conta os dois jeitos de ganhar: achar a IA e passar por ela. */
+async function conferirFim(aba: Page) {
+  for (const objetivo of ['Achar a IA', 'Passar pela IA']) {
+    await expect(aba.getByRole('heading', { name: objetivo })).toBeVisible();
+  }
+}
+
+test.use({ actionTimeout: 15_000 });
+test.setTimeout(120_000);
+
+test('treino no celular, do apelido ao placar', async ({ abrir }) => {
+  const aba = await abrir('', { viewport: { width: 390, height: 780 }, hasTouch: true });
+  const conferirLargura = async () =>
+    expect(await aba.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+
+  await aba.getByLabel('Seu apelido').fill('Ana');
+  await conferirLargura();
+  const gaveta = espiarGaveta(aba);
+  await aba.getByRole('button', { name: 'Treinar sozinho' }).click();
+  expect(await gaveta).toBeLessThanOrEqual(0);
+  const mensagem = 'certamente, vale ressaltar o bolo da minha tia';
+  await jogar(aba, mensagem, rodada(aba, 2));
+  await conferirMemoria(aba, mensagem);
+  await conferirLargura();
+  await jogar(aba, mensagem, placar(aba));
+  await conferirFim(aba);
+  await conferirLargura();
+});
+
+test('sala com convite, e quem recarrega volta para onde estava', async ({ abrir }) => {
+  const naSala = (aba: Page) => aba.getByRole('heading', { name: /^Sala [A-Z]{5}$/ });
+  const ana = await abrir('');
+  await ana.getByLabel('Seu apelido').fill('Ana');
+  await ana.getByRole('button', { name: 'Criar sala' }).click();
+  await naSala(ana).waitFor();
+
+  // Com a sala aberta, o endereço da página é o convite.
+  const beto = await abrir(new URL(ana.url()).search);
+  await beto.getByLabel('Seu apelido').fill('Beto');
+  await beto.getByRole('button', { name: 'Entrar na sala' }).click();
+  await expect(ana.getByText('Beto')).toBeVisible();
+
+  // Num aparelho lento, a sala chega antes de a página terminar de se desenhar. Aqui, na
+  // sala parada, não vem outra mensagem atrás para consertar o que se perdeu.
+  await beto.addInitScript(() => {
+    const desenhar = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (f) => desenhar((t) => setTimeout(f, 400, t));
+  });
+  await beto.reload();
+  await expect(naSala(beto)).toBeVisible();
+
+  await ana.getByRole('button', { name: 'Adicionar jogador simulado' }).click();
+  await ana.getByLabel('Rodadas', { exact: true }).selectOption('3');
+  await ana.getByLabel('Falas por rodada').selectOption('1');
+  await ana.getByLabel('Ritmo').selectOption('Calmo');
+  await expect(beto.getByText('Uma mensagem de cada e já se vota')).toBeVisible();
+  await ana.getByRole('button', { name: 'Começar partida' }).click();
+  const jogarAte = (tela: (aba: Page) => Locator) =>
+    Promise.all([
+      jogar(ana, 'oi, sou a ana', tela(ana)),
+      jogar(beto, 'hoje só quero dormir', tela(beto)),
+    ]);
+  await jogarAte((aba) => rodada(aba, 2));
+
+  await beto.reload();
+  await expect(rodada(beto, 2)).toBeVisible();
+  await conferirMemoria(beto, 'hoje só quero dormir');
+  await jogarAte(placar);
+  await Promise.all([ana, beto].map(conferirFim));
+});
+
+test('se o jogo não abre, a página diz o que fazer', async ({ page, endereco }) => {
+  await page.route('**/ativos/principal-*.js', (rota) => rota.abort());
+  await page.goto(endereco);
+  const aviso = page.getByText('O jogo ainda não abriu');
+  await expect(aviso).toBeHidden();
+  // O aviso espera alguns segundos: o teste, não.
+  await page.evaluate(() => document.getAnimations().forEach((a) => a.finish()));
+  await expect(aviso).toBeVisible();
+});

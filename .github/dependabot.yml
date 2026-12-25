@@ -18,6 +18,8 @@ updates:
       interval: monthly
 
   - package-ecosystem: github-actions
-    directory: /
+    directories:
+      - /
+      - /.github/preparar
     schedule:
       interval: monthly

@@ -1,0 +1,5 @@
+/* A ordem importa: cada folha usa o que a anterior definiu. O build junta todas num arquivo. */
+@import './fontes.css';
+@import './tokens.css';
+@import './alvorada.css';
+@import './jogo.css';

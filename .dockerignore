@@ -1,11 +1,12 @@
-.git
 .env
 .env.*
+.git
+.github
 dados
 demo
-ferramentas
+dist
+docs
 node_modules
 test-results
 testes
-docs
 *.md

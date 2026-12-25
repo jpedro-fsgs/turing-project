@@ -1,0 +1,14 @@
+// O que roda no navegador: sem nada do Node, e sem o que só navegador recente tem.
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": [],
+    "jsx": "react-jsx",
+    "jsxImportSource": "preact"
+  },
+  "include": [".", "../jogo"],
+  // O service worker tem o dele.
+  "exclude": ["sw"]
+}

@@ -1,13 +1,16 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="pt-BR">
   <head>
     <meta charset="utf-8" />
-    <title>Turing reverso</title>
+    <title>Turing &amp; Turning</title>
     <meta
       name="claude:search"
-      content="Turing reverso é um jogo de dedução em português, jogado por escrito: numa conversa com mais cinco participantes, um deles é uma IA escondida, e quem joga tenta descobrir qual e, ao mesmo tempo, passar por ela. Cada rodada tem uma pergunta, mensagens publicadas token a token e um voto secreto, e as rodadas passadas ficam à mão. Lembra Among Us, um teste de Turing ao contrário e Human or Not. Tela escura em púrpura, com bichos em pixel art."
+      content="Turing &amp; Turning é um jogo de dedução em português, jogado por escrito: numa conversa com mais cinco participantes, um deles é uma IA escondida, e quem joga tenta descobrir qual e, ao mesmo tempo, passar por ela. Cada rodada tem uma pergunta, mensagens publicadas token a token e um voto secreto, e as rodadas passadas ficam à mão. Lembra Among Us, um teste de Turing ao contrário e Human or Not. Visual em púrpura, claro ou escuro, com bichos em pixel art e uma logo meio pessoa, meio robô."
     />
-    <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, interactive-widget=resizes-content"
+    />
     <meta
       name="description"
       content="Uma conversa entre gente e uma IA escondida. Descubra quem é a IA e faça os outros acharem que é você."
@@ -30,13 +33,22 @@
         claroNoSistema.addEventListener('change', (e) => doSistema && vestir(e.matches));
       }
     </script>
-    <link rel="preload" href="fontes/geologica-400.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href="fontes/funnel-display-800.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="estilo/fontes.css" />
-    <link rel="stylesheet" href="estilo/tokens.css" />
-    <link rel="stylesheet" href="estilo/alvorada.css" />
-    <link rel="stylesheet" href="estilo/jogo.css" />
-    <script type="module" src="app/demo.js"></script>
+    <link
+      rel="preload"
+      href="../app/fontes/geologica-400.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      href="../app/fontes/funnel-display-800.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="../app/estilo/tudo.css" />
+    <script type="module" src="../app/demo.ts"></script>
   </head>
   <body>
     <div id="app" class="av">

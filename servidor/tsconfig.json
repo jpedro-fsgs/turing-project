@@ -1,0 +1,10 @@
+// O que roda no Node: sem nada de página.
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "target": "ES2024",
+    "lib": ["ES2024"],
+    "types": ["node"]
+  },
+  "include": [".", "../jogo"]
+}

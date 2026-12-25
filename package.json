@@ -1,31 +1,51 @@
 {
-  "name": "turing-reverso",
+  "name": "turing-and-turning",
   "version": "1.0.0",
   "private": true,
-  "description": "Teste de Turing reverso com votação: todos procuram a IA, e os humanos se passam por ela.",
+  "description": "Jogo de conversa: todos procuram a IA escondida na sala e tentam passar por ela.",
   "type": "module",
   "engines": {
-    "node": ">=22.9"
+    "node": ">=22.18"
   },
   "scripts": {
-    "start": "node --env-file-if-exists=.env servidor/index.js",
-    "dev": "node --watch --env-file-if-exists=.env servidor/index.js --dev",
-    "dados": "node --env-file-if-exists=.env servidor/dados.js",
-    "test": "node --test \"testes/**/*.test.js\"",
+    "prestart": "npm run build",
+    "start": "node --env-file-if-exists=.env dist/servidor.js",
+    "dev": "node ferramentas/desenvolver.ts",
+    "build": "node ferramentas/construir.ts",
+    "demo": "node ferramentas/construir.ts --demo",
+    "dados": "node --env-file-if-exists=.env servidor/dados.ts",
+    "imagens": "node ferramentas/imagens.ts",
+    "tipos": "tsc -p . && tsc -p app && tsc -p app/sw && tsc -p servidor",
+    "lint": "oxlint && prettier --check .",
+    "formatar": "prettier --write .",
+    "pretest": "npm run build",
+    "test": "node --test \"testes/**/*.test.ts\"",
+    "precobertura": "npm run build",
+    "cobertura": "node --test --experimental-test-coverage --test-coverage-exclude=\"{testes,ferramentas,dist}/**\" --test-coverage-lines=99 --test-coverage-branches=96 --test-coverage-functions=97 \"testes/**/*.test.ts\"",
+    "prenavegador": "npm run build",
     "navegador": "playwright test",
-    "checar": "tsc -p jsconfig.json",
-    "demo": "node demo/montar.js",
-    "previa": "node ferramentas/previa.js"
+    "prenavegador:antigos": "npm run build",
+    "navegador:antigos": "node --test --test-reporter=spec testes/antigos/antigos.ts",
+    "precobertura:navegador": "npm run build",
+    "cobertura:navegador": "node ferramentas/cobertura.ts",
+    "predesempenho": "npm run build",
+    "desempenho": "node --test --test-concurrency=1 --test-reporter=spec \"testes/desempenho/*.medida.ts\" && playwright test -c testes/desempenho"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.25.0",
-    "js-tiktoken": "1.0.21",
     "ws": "8.23.4"
   },
   "devDependencies": {
     "@types/node": "22.20.8",
     "@types/ws": "8.18.2",
+    "axe-core": "4.14.1",
+    "esbuild": "0.28.2",
+    "js-tiktoken": "1.0.21",
+    "oxlint": "1.99.0",
+    "oxlint-tsgolint": "7.1.2000",
     "playwright": "1.66.1",
+    "preact": "11.3.0",
+    "prettier": "3.10.3",
     "typescript": "7.1.2"
   }
 }

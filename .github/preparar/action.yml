@@ -1,0 +1,37 @@
+# O começo de todo trabalho que roda o código: o Node, as dependências e, se for o caso,
+# um navegador.
+name: Preparar
+description: Instala o Node, as dependências e um navegador
+
+inputs:
+  node:
+    description: A versão do Node. Sem ela, vale a da imagem Docker.
+    default: ''
+  navegador:
+    description: chromium, firefox ou webkit, se o trabalho precisar.
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    # A versão sai do Dockerfile, para um pedido do Dependabot que a troque já ser testado
+    # com a nova.
+    - name: Ler a versão do Node no Dockerfile
+      id: docker
+      shell: bash
+      run: |
+        versao=$(grep -oPm1 '^FROM node:\K\d+' Dockerfile)
+        echo "node=$versao" >> "$GITHUB_OUTPUT"
+    - uses: actions/setup-node@v7
+      with:
+        node-version: ${{ inputs.node || steps.docker.outputs.node }}
+        cache: npm
+    - name: Instalar as dependências
+      shell: bash
+      run: npm ci
+    - name: Instalar o navegador
+      if: inputs.navegador != ''
+      shell: bash
+      env:
+        NAVEGADOR: ${{ inputs.navegador }}
+      run: npx playwright install --with-deps "$NAVEGADOR"
