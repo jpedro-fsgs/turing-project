@@ -4,10 +4,11 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import test from 'node:test';
 import { construirDemo } from '../ferramentas/construir.ts';
-import { montarVocabulario } from '../ferramentas/vocabulario.ts';
+import { montarVocabularioDaPagina } from '../ferramentas/vocabulario.ts';
+import { empacotar } from '../jogo/tokenizador.ts';
 import { existe } from './apoio.ts';
 
-test('a demonstração leva com ela tudo o que usa, até o vocabulário do servidor', async (t) => {
+test('a demonstração leva com ela tudo o que usa, até o vocabulário', async (t) => {
   const destino = await mkdtemp(join(tmpdir(), 'turing-demo-'));
   t.after(() => rm(destino, { recursive: true }));
   await construirDemo({ destino });
@@ -20,10 +21,11 @@ test('a demonstração leva com ela tudo o que usa, até o vocabulário do servi
   assert.ok(usados.length >= 4);
   for (const caminho of usados) assert.ok(arquivos.includes(caminho), caminho);
 
-  const vocabulario = existe(arquivos.find((a) => a.endsWith('.bin')));
+  const vocabulario = existe(arquivos.find((a) => a.endsWith('.json')));
   const programas = await Promise.all(
     arquivos.filter((a) => a.endsWith('.js')).map((a) => readFile(join(destino, a), 'utf8')),
   );
   assert.ok(programas.some((p) => p.includes(`"./${basename(vocabulario)}"`)));
-  assert.ok(montarVocabulario().equals(await readFile(join(destino, vocabulario))));
+  const tokens = JSON.parse(await readFile(join(destino, vocabulario), 'utf8')) as string[];
+  assert.deepEqual(empacotar(tokens), montarVocabularioDaPagina());
 });

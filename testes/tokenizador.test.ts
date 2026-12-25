@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Tiktoken } from 'js-tiktoken/lite';
 import o200k from 'js-tiktoken/ranks/o200k_base';
+import { montarVocabulario, montarVocabularioDaPagina } from '../ferramentas/vocabulario.ts';
 import { sorteioComSemente } from '../jogo/sorteio.ts';
-import { CORTE } from '../jogo/tokenizador.ts';
+import { CORTE, criarTokenizador } from '../jogo/tokenizador.ts';
 import { idsDe, tokenizador } from './apoio.ts';
 
 const referencia = new Tiktoken(o200k);
@@ -30,13 +31,39 @@ test('os tokens são os mesmos do js-tiktoken', () => {
   for (const frase of FRASES) assert.deepEqual(idsDe(frase), idsDoPacote(frase), frase);
 });
 
-test('texto sorteado também bate com o js-tiktoken', () => {
+/** Frases que ninguém escreveria, com estas letras em qualquer ordem. */
+function sortearFrases(letras: string[]) {
   const s = sorteioComSemente(7);
-  const letras = Array.from('aeiouãçéíõsrmtnlpd  ,.!?@#0123 ABCÀÉ👍🏽🫠kq-/\'"語ру\u0301\u200d');
-  for (let i = 0; i < 400; i++) {
-    const frase = Array.from({ length: s.inteiro(1, 60) }, () => s.escolher(letras)).join('');
+  return Array.from({ length: 400 }, () =>
+    Array.from({ length: s.inteiro(1, 60) }, () => s.escolher(letras)).join(''),
+  );
+}
+const LETRAS = Array.from('aeiouãçéíõsrmtnlpd  ,.!?@#0123 ABCÀÉ👍🏽🫠kq-/\'"\u0301\u200d');
+
+test('texto sorteado também bate com o js-tiktoken', () => {
+  for (const frase of sortearFrases([...LETRAS, '語', 'р', 'у'])) {
     assert.deepEqual(idsDe(frase), idsDoPacote(frase), frase);
   }
+});
+
+test('na página, com menos vocabulário, a mensagem sai nos mesmos pedaços', () => {
+  const inteiro = montarVocabulario();
+  const menor = montarVocabularioDaPagina();
+  assert.ok(menor.length < inteiro.length * 0.7);
+  const daPagina = criarTokenizador(menor);
+  const cortar = (frase: string, quem = daPagina) =>
+    quem.pedacos(frase).map(({ texto, ids }) => ({ texto, custo: ids.length }));
+
+  const outroAlfabeto = '日本語 e русский e العربية';
+  assert.ok(FRASES.includes(outroAlfabeto));
+  for (const frase of [...FRASES, ...sortearFrases(LETRAS)]) {
+    if (frase === outroAlfabeto) continue;
+    assert.deepEqual(cortar(frase), cortar(frase, tokenizador), frase);
+  }
+  // Em outro alfabeto a mensagem gasta mais tokens, e sai inteira do mesmo jeito.
+  const pedacos = cortar(outroAlfabeto);
+  assert.equal(pedacos.map((p) => p.texto).join(''), outroAlfabeto);
+  assert.ok(pedacos.length > cortar(outroAlfabeto, tokenizador).length);
 });
 
 test('os pedaços remontam o texto e nunca partem um caractere', () => {

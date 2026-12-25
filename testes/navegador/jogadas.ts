@@ -1,6 +1,6 @@
 // O que uma pessoa faz numa partida, para os testes que precisam chegar até um ponto dela.
 import { existe } from '../apoio.ts';
-import { pararRelogio } from './mesa.ts';
+import { expect, pararRelogio } from './mesa.ts';
 import type { BrowserContextOptions, Locator, Page } from 'playwright/test';
 import type { VistaPartida } from '../../jogo/tipos.ts';
 import type { Ligacao } from '../apoio.ts';
@@ -69,6 +69,33 @@ export async function jogar(
     ana.getByRole('button', { name: 'Começar partida' }).click(),
   );
   return { ana, sala, outros };
+}
+
+/**
+ * Uma rodada inteira do treino que roda na página, até a revelação. Ali o relógio é o da
+ * própria página, e quem anda com ele é o teste.
+ */
+export async function jogarNaPagina(aba: Page) {
+  const andarAte = (coisa: Locator) =>
+    expect(async () => {
+      if (await coisa.isVisible()) return;
+      await aba.clock.runFor(1_000);
+      throw new Error('ainda não');
+    }).toPass({ intervals: [0], timeout: 20_000 });
+
+  await expect(aba.getByRole('contentinfo')).toContainText('neste aparelho');
+  for (const texto of ['sou a ana', 'e ainda sou']) {
+    await andarAte(campo(aba).and(aba.locator(':placeholder-shown:not([readonly])')));
+    await campo(aba).fill(texto);
+    await campo(aba).press('Enter');
+  }
+  const cartas = aba.getByRole('radio');
+  await andarAte(cartas.first());
+  await expect(cartas).toHaveCount(5);
+  await cartas.first().check();
+  await votar(aba).click();
+  await andarAte(aba.getByRole('button', { name: 'Continuar', exact: true }));
+  await expect(aba.locator('.conversa, .cartas').first()).toContainText('sou a ana');
 }
 
 /** Os outros terminam cada um a sua frase. */

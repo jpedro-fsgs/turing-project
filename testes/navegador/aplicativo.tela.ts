@@ -9,16 +9,15 @@ import {
   CELULAR,
   NO_SAFARI,
   PELA_TELA_INICIAL,
-  campo,
   dizer,
   envelhecer,
   jogar,
+  jogarNaPagina,
   oferecerInstalacao,
-  votar,
 } from './jogadas.ts';
 import { expect, pararRelogio, test } from './mesa.ts';
 import type { AddressInfo } from 'node:net';
-import type { Locator, Page } from 'playwright/test';
+import type { Page } from 'playwright/test';
 
 /** O service worker só roda no navegador de quem pede. */
 const COM_GUARDA = { ...CELULAR, serviceWorkers: 'allow' } as const;
@@ -48,31 +47,10 @@ const guardados = (aba: Page) =>
 const esperarGuardar = (aba: Page, nome: string) =>
   expect.poll(() => guardados(aba)).toContain(nome);
 
-/** No treino do aparelho, o relógio é o da página. Anda até aparecer uma coisa. */
-const andarAte = (aba: Page, coisa: Locator) =>
-  expect(async () => {
-    if (await coisa.isVisible()) return;
-    await aba.clock.runFor(1_000);
-    throw new Error('ainda não');
-  }).toPass({ intervals: [0], timeout: 20_000 });
-
-/** Uma rodada inteira do treino que roda na página. */
 async function treinar(aba: Page) {
   await aba.getByLabel('Seu apelido').fill('Ana');
   await botao(aba, 'Treinar sozinho').click();
-  await expect(aba.getByRole('contentinfo')).toContainText('neste aparelho');
-  for (const texto of ['sou a ana', 'e ainda sou']) {
-    await andarAte(aba, campo(aba).and(aba.locator(':placeholder-shown:not([readonly])')));
-    await campo(aba).fill(texto);
-    await campo(aba).press('Enter');
-  }
-  const cartas = aba.getByRole('radio');
-  await andarAte(aba, cartas.first());
-  await expect(cartas).toHaveCount(5);
-  await cartas.first().check();
-  await votar(aba).click();
-  await andarAte(aba, botao(aba, 'Continuar'));
-  await expect(aba.locator('.conversa, .cartas').first()).toContainText('sou a ana');
+  await jogarNaPagina(aba);
 }
 
 test('instalado, o jogo abre e treina sem internet', async ({ mesa }) => {

@@ -26,11 +26,26 @@
 import type { Pedaco, Tokenizador } from './tipos.ts';
 
 /**
- * O arquivo do vocabulário, que o build tira do pacote js-tiktoken: quantos tokens
- * são, em 4 bytes; o comprimento de cada um, em 1 byte; e os bytes de todos, em
- * ordem de posto.
+ * Os tokens em ordem de posto, num pacote só: quantos são, em 4 bytes; o comprimento de
+ * cada um, em 1 byte; e os bytes de todos.
  */
 export type Vocabulario = Uint8Array;
+
+const codificador = new TextEncoder();
+
+/** @param tokens o texto de cada um, ou os bytes, se não formam um texto */
+export function empacotar(tokens: readonly (string | ArrayLike<number>)[]): Vocabulario {
+  const partes = tokens.map((t) => (typeof t === 'string' ? codificador.encode(t) : t));
+  let fim = 4 + partes.length;
+  const pacote = new Uint8Array(partes.reduce((soma, parte) => soma + parte.length, fim));
+  new DataView(pacote.buffer).setUint32(0, partes.length, true);
+  for (const [posto, parte] of partes.entries()) {
+    pacote[4 + posto] = parte.length;
+    pacote.set(parte, fim);
+    fim += parte.length;
+  }
+  return pacote;
+}
 
 /** Onde o o200k_base corta as palavras. */
 export const CORTE =
@@ -81,8 +96,6 @@ function criarIndice(vocabulario: Vocabulario) {
     return NENHUM;
   };
 }
-
-const codificador = new TextEncoder();
 
 export function criarTokenizador(vocabulario: Vocabulario): Tokenizador {
   const postoDe = criarIndice(vocabulario);

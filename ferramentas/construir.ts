@@ -13,7 +13,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { brotliCompress, constants, gzip } from 'node:zlib';
 import { build } from 'esbuild';
-import { montarVocabulario } from './vocabulario.ts';
+import {
+  escreverVocabularioDaPagina,
+  montarVocabulario,
+  montarVocabularioDaPagina,
+} from './vocabulario.ts';
 import type { BuildOptions, Metafile, Plugin } from 'esbuild';
 
 /** Os navegadores mais antigos em que o jogo abre. O esbuild traduz o que eles não entendem. */
@@ -52,23 +56,21 @@ export const NO_NAVEGADOR = {
 } satisfies BuildOptions;
 
 /** `import endereco from 'vocabulario'` leva o vocabulário junto com a página que o usa. */
-const comVocabulario: Plugin = {
+const comVocabulario = (path: string, contents: () => string | Uint8Array): Plugin => ({
   name: 'vocabulario',
   setup(montagem) {
     const namespace = 'vocabulario';
-    montagem.onResolve({ filter: /^vocabulario$/ }, () => ({ path: 'vocabulario.bin', namespace }));
-    montagem.onLoad({ filter: /./, namespace }, () => ({
-      contents: montarVocabulario(),
-      loader: 'file',
-    }));
+    montagem.onResolve({ filter: /^vocabulario$/ }, () => ({ path, namespace }));
+    montagem.onLoad({ filter: /./, namespace }, () => ({ contents: contents(), loader: 'file' }));
   },
-};
+});
 
 interface Pagina {
   /** O HTML, com os caminhos do código-fonte. */
   html: string;
   /** Arquivos de entrada: o da página, e a folha de estilo. */
   entradas: string[];
+  vocabulario: Plugin;
   minificar: boolean;
 }
 
@@ -81,14 +83,14 @@ function comOQueUsam(metafile: Metafile, saidas: string[]) {
   // O que entra durante a volta também é visitado.
   for (const saida of todos) {
     for (const { path, kind } of metafile.outputs[saida]?.imports ?? []) {
-      if (kind !== 'dynamic-import' && extname(path) !== '.bin') todos.add(path);
+      if (kind !== 'dynamic-import' && !path.includes('vocabulario-')) todos.add(path);
     }
   }
   return [...todos];
 }
 
 /** Junta uma página e o que ela usa. Devolve também os mapas, que não são públicos. */
-async function montarPagina({ html, entradas, minificar }: Pagina) {
+async function montarPagina({ html, entradas, vocabulario, minificar }: Pagina) {
   const { outputFiles, metafile } = await build({
     ...NO_NAVEGADOR,
     entryPoints: entradas,
@@ -97,7 +99,7 @@ async function montarPagina({ html, entradas, minificar }: Pagina) {
     chunkNames: ATIVOS,
     assetNames: ATIVOS,
     loader: { '.woff2': 'file', '.svg': 'file' },
-    plugins: [comVocabulario],
+    plugins: [vocabulario],
     splitting: true,
     sourcemap: 'external',
     minify: minificar,
@@ -253,6 +255,7 @@ export async function construirSite({ destino = join(DIST, 'site'), minificar = 
   const { pacote, mapas, deCara } = await montarPagina({
     html: 'app/index.html',
     entradas: ['app/principal.ts', 'app/estilo/tudo.css'],
+    vocabulario: comVocabulario('vocabulario.bin', montarVocabularioDaPagina),
     minificar,
   });
   await copiarPublicos(pacote);
@@ -268,6 +271,7 @@ export async function construirDemo({ destino = join(DIST, 'demo') } = {}) {
   const { pacote } = await montarPagina({
     html: 'demo/index.html',
     entradas: ['app/demo.ts', 'app/estilo/tudo.css'],
+    vocabulario: comVocabulario('vocabulario.json', escreverVocabularioDaPagina),
     minificar: true,
   });
   // Lá não há convite nem aplicativo: só o ícone da aba serve.

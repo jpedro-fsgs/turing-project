@@ -43,7 +43,8 @@ servidor. Durante a partida a tela não apaga, e quem fecha o aplicativo sem que
 volta para a mesma sala, se não demorar mais de meia hora.
 
 O jogo abre do Chrome e do Edge 108, do Firefox 121 e do Safari 16 em diante. A
-primeira visita baixa menos de 120 KB, e as seguintes, quase nada.
+primeira visita baixa menos de 120 KB, e as seguintes, quase nada. Quem instala baixa
+mais meio megabyte, uma vez só, para o treino.
 
 ## Como é uma rodada
 
@@ -185,8 +186,8 @@ Tudo se ajusta no `.env`:
 `npm run demo` junta em `dist/demo/` uma página que roda inteira no navegador,
 só com o treino. Qualquer hospedagem de arquivos serve. Publicada como artifact no
 claude.ai, a IA é o Claude de quem abriu a página, pelo plano da pessoa e com a
-permissão dela. Em outro lugar, usa frases prontas. O vocabulário do tokenizador, de
-1,6 MB, vai na mesma pasta.
+permissão dela. Em outro lugar, usa frases prontas. O vocabulário do tokenizador vai na
+mesma pasta, em JSON: 1,5 MB, ou 0,6 MB onde a hospedagem comprime.
 
 ## A IA
 

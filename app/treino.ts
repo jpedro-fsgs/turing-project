@@ -9,7 +9,7 @@ export async function prepararTreino() {
   return criarCanalLocal({
     relogio: relogioReal,
     sorteio: sorteioSeguro(),
-    tokenizador: criarTokenizador(await buscarVocabulario()),
+    tokenizador: criarTokenizador(new Uint8Array(await buscarVocabulario())),
     ia: { modelo: null },
     criarIA: (reserva) => reserva,
   });

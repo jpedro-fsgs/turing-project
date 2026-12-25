@@ -11,7 +11,7 @@ import {
 import { comReserva, elencoComPrazo } from '../jogo/cerebro-reserva.ts';
 import { relogioReal } from '../jogo/relogio.ts';
 import { sorteioSeguro } from '../jogo/sorteio.ts';
-import { criarTokenizador } from '../jogo/tokenizador.ts';
+import { criarTokenizador, empacotar } from '../jogo/tokenizador.ts';
 import { montar } from './app.tsx';
 import { abrirQuandoDer } from './espera.ts';
 import { criarCanalLocal } from './local.ts';
@@ -92,6 +92,7 @@ const perguntarPor =
 /** Tudo de que uma sala precisa para funcionar nesta página: o vocabulário e a licença. */
 async function preparar() {
   const [vocabulario, sample] = await Promise.all([buscarVocabulario(), pedirClaude()]);
+  const tokens = JSON.parse(new TextDecoder().decode(vocabulario)) as (string | number[])[];
   ia.modelo = sample && 'claude';
   const casa = {
     relogio: relogioReal,
@@ -104,7 +105,7 @@ async function preparar() {
   return criarCanalLocal({
     relogio: relogioReal,
     sorteio,
-    tokenizador: criarTokenizador(vocabulario),
+    tokenizador: criarTokenizador(empacotar(tokens)),
     ia,
     criarIA: (reserva: Cerebro) =>
       modelo ? comReserva({ principal: criarCerebroDeModelo(modelo), reserva, ...casa }) : reserva,
