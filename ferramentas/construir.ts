@@ -6,6 +6,7 @@
 //   dist/dados.js          a linha de comando das partidas gravadas
 //   dist/mapas/            de que linha do código veio cada linha do site
 //   dist/demo/             com --demo: o treino numa página que qualquer hospedagem serve
+import { createHash } from 'node:crypto';
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -24,9 +25,10 @@ export const RAIZ = fileURLToPath(new URL('..', import.meta.url));
 const DIST = join(RAIZ, 'dist');
 
 /** Tudo aqui muda de nome quando muda de conteúdo, e pode ficar guardado para sempre. */
-const ATIVOS = 'ativos/[name]-[hash]';
+const PASTA_ETERNA = 'ativos/';
+const ATIVOS = `${PASTA_ETERNA}[name]-[hash]`;
 
-const COMPRIMIVEIS = new Set(['.js', '.css', '.svg', '.txt', '.json', '.webmanifest']);
+const COMPRIMIVEIS = new Set(['.js', '.css', '.svg', '.txt', '.webmanifest', '.bin']);
 /** Abaixo disto o cabeçalho a mais custa o que a compressão poupa. */
 const PEQUENO = 800;
 
@@ -70,6 +72,21 @@ interface Pagina {
   minificar: boolean;
 }
 
+/** No metafile, os caminhos partem da raiz do projeto, e não da do site. */
+const noSite = (saida: string) => saida.slice(saida.indexOf(PASTA_ETERNA));
+
+/** Estes arquivos e tudo o que eles usam de cara, sem o que a página só pede se precisar. */
+function comOQueUsam(metafile: Metafile, saidas: string[]) {
+  const todos = new Set(saidas);
+  // O que entra durante a volta também é visitado.
+  for (const saida of todos) {
+    for (const { path, kind } of metafile.outputs[saida]?.imports ?? []) {
+      if (kind !== 'dynamic-import' && extname(path) !== '.bin') todos.add(path);
+    }
+  }
+  return [...todos];
+}
+
 /** Junta uma página e o que ela usa. Devolve também os mapas, que não são públicos. */
 async function montarPagina({ html, entradas, minificar }: Pagina) {
   const { outputFiles, metafile } = await build({
@@ -93,30 +110,35 @@ async function montarPagina({ html, entradas, minificar }: Pagina) {
     if (caminho.endsWith('.map')) mapas.set(basename(caminho), contents);
     else pacote.set(caminho, contents);
   }
+  const iniciais = Object.entries(metafile.outputs)
+    .filter(([, { entryPoint }]) => entryPoint && entradas.includes(entryPoint))
+    .map(([saida]) => saida);
+  const deCara = comOQueUsam(metafile, iniciais);
+  const antes = deCara.filter((saida) => saida.endsWith('.js') && !iniciais.includes(saida));
   const pasta = dirname(html);
   const fonte = await readFile(join(RAIZ, html), 'utf8');
-  pacote.set('index.html', await ligarPagina(fonte, pasta, metafile, minificar));
-  return { pacote, mapas };
+  pacote.set('index.html', await ligarPagina(fonte, pasta, metafile, antes, minificar));
+  return { pacote, mapas, deCara: deCara.map(noSite) };
 }
 
 /**
  * Troca, no HTML, os caminhos do código-fonte pelos dos arquivos prontos. Um script
  * comum (sem type="module") vai para dentro da página: ele roda antes de ela pintar,
  * e buscar outro arquivo atrasaria a primeira tela.
+ * @param antes scripts que o principal importa: vêm junto com ele, e não depois de ele chegar
  */
-async function ligarPagina(html: string, pasta: string, metafile: Metafile, minificar: boolean) {
+async function ligarPagina(
+  html: string,
+  pasta: string,
+  metafile: Metafile,
+  antes: string[],
+  minificar: boolean,
+) {
   const prontos = new Map<string, string>();
-  const antes: string[] = [];
-  for (const [saida, { entryPoint, inputs, imports }] of Object.entries(metafile.outputs)) {
+  for (const [saida, { entryPoint, inputs }] of Object.entries(metafile.outputs)) {
     if (saida.endsWith('.map')) continue;
-    const caminho = relative('/', join(RAIZ, saida)).replace(/^.*?(?=ativos\/)/, '');
-    if (entryPoint) prontos.set(entryPoint, caminho);
-    else if (Object.keys(inputs).length === 1) prontos.set(Object.keys(inputs)[0], caminho);
-    if (!entryPoint?.endsWith('.ts')) continue;
-    // O que a entrada importa de cara vem junto com ela, e não depois de ela chegar.
-    for (const { path, kind } of imports) {
-      if (kind === 'import-statement') antes.push(path.replace(/^.*?(?=ativos\/)/, ''));
-    }
+    if (entryPoint) prontos.set(entryPoint, noSite(saida));
+    else if (Object.keys(inputs).length === 1) prontos.set(Object.keys(inputs)[0], noSite(saida));
   }
   let pronta = html.replace(
     /(href|src)="([^"{:]+)"/g,
@@ -134,8 +156,36 @@ async function ligarPagina(html: string, pasta: string, metafile: Metafile, mini
     });
     pronta = pronta.replace(marca, () => `<script>${outputFiles[0].text.trim()}</script>`);
   }
-  const ligacoes = antes.map((a) => `<link rel="modulepreload" href="${a}" />\n    `).join('');
-  return pronta.replace(/(?=<script type="module")/, ligacoes);
+  const ligacoes = antes.map((a) => `<link rel="modulepreload" href="${noSite(a)}" />\n    `);
+  return pronta.replace(/(?=<script type="module")/, ligacoes.join(''));
+}
+
+/**
+ * O service worker, que guarda o jogo no aparelho. Ele leva escrito o que guardar, e um
+ * nome para esta versão que só muda se algum desses arquivos mudar.
+ */
+export async function montarGuarda(pacote: Pacote, deCara: string[], minificar: boolean) {
+  const naPagina = ['index.html', 'app.webmanifest', 'img/favicon.svg', ...deCara].toSorted();
+  // O resto do que o build fez é o treino sem servidor, com o vocabulário dele.
+  const treino = [...pacote.keys()]
+    .filter((caminho) => caminho.startsWith(PASTA_ETERNA) && !naPagina.includes(caminho))
+    .toSorted();
+  const versao = createHash('sha256');
+  for (const caminho of [...naPagina, ...treino]) {
+    versao.update(`${caminho}\n`).update(pacote.get(caminho) as Uint8Array | string);
+  }
+  const { outputFiles } = await build({
+    ...NO_NAVEGADOR,
+    entryPoints: ['app/sw/sw.ts'],
+    format: 'iife',
+    minify: minificar,
+    define: {
+      CASCO: JSON.stringify(naPagina.map((c) => (c === 'index.html' ? './' : c))),
+      TREINO: JSON.stringify(treino),
+      VERSAO: JSON.stringify(versao.digest('base64url').slice(0, 12)),
+    },
+  });
+  return outputFiles[0].contents;
 }
 
 /** As licenças do que o site leva dentro dele pedem para ir junto. */
@@ -169,22 +219,23 @@ async function copiarPublicos(pacote: Pacote, fora: RegExp | null = null) {
   }
 }
 
-/** Põe ao lado de cada texto as versões comprimidas, que o servidor manda sem refazer a conta. */
-async function comprimir(pacote: Pacote) {
+/**
+ * Põe ao lado de cada texto as versões comprimidas, que o servidor manda sem refazer a
+ * conta. As que a montagem anterior deixou em `destino` servem, se o nome é o mesmo.
+ */
+async function comprimir(pacote: Pacote, destino: string) {
+  const { BROTLI_PARAM_MODE, BROTLI_PARAM_SIZE_HINT, BROTLI_MODE_TEXT } = constants;
   const contas = [...pacote].map(async ([caminho, conteudo]) => {
     if (!COMPRIMIVEIS.has(extname(caminho)) || conteudo.length < PEQUENO) return;
-    const { BROTLI_PARAM_MODE, BROTLI_PARAM_SIZE_HINT, BROTLI_MODE_TEXT } = constants;
-    const [br, gz] = await Promise.all([
-      comprimirBrotli(conteudo, {
-        params: {
-          [BROTLI_PARAM_MODE]: BROTLI_MODE_TEXT,
-          [BROTLI_PARAM_SIZE_HINT]: conteudo.length,
-        },
-      }),
-      comprimirGzip(conteudo, { level: 9 }),
-    ]);
-    pacote.set(`${caminho}.br`, br);
-    pacote.set(`${caminho}.gz`, gz);
+    const params = {
+      [BROTLI_PARAM_MODE]: BROTLI_MODE_TEXT,
+      [BROTLI_PARAM_SIZE_HINT]: conteudo.length,
+    };
+    const jaPronto = (nome: string) =>
+      nome.startsWith(PASTA_ETERNA) ? readFile(join(destino, nome)).catch(() => null) : null;
+    const [br, gz] = [`${caminho}.br`, `${caminho}.gz`];
+    pacote.set(br, (await jaPronto(br)) ?? (await comprimirBrotli(conteudo, { params })));
+    pacote.set(gz, (await jaPronto(gz)) ?? (await comprimirGzip(conteudo, { level: 9 })));
   });
   await Promise.all(contas);
 }
@@ -199,14 +250,15 @@ async function gravar(destino: string, pacote: Pacote) {
 }
 
 export async function construirSite({ destino = join(DIST, 'site'), minificar = true } = {}) {
-  const { pacote, mapas } = await montarPagina({
+  const { pacote, mapas, deCara } = await montarPagina({
     html: 'app/index.html',
     entradas: ['app/principal.ts', 'app/estilo/tudo.css'],
     minificar,
   });
   await copiarPublicos(pacote);
   pacote.set('licencas.txt', await juntarLicencas());
-  if (minificar) await comprimir(pacote);
+  pacote.set('sw.js', await montarGuarda(pacote, deCara, minificar));
+  if (minificar) await comprimir(pacote, destino);
   await gravar(destino, pacote);
   await gravar(join(DIST, 'mapas'), mapas);
 }
@@ -218,7 +270,8 @@ export async function construirDemo({ destino = join(DIST, 'demo') } = {}) {
     entradas: ['app/demo.ts', 'app/estilo/tudo.css'],
     minificar: true,
   });
-  await copiarPublicos(pacote, /^img\/previa\.png$/);
+  // Lá não há convite nem aplicativo: só o ícone da aba serve.
+  await copiarPublicos(pacote, /^(?!img\/favicon\.svg$)/);
   pacote.set('licencas.txt', await juntarLicencas());
   await gravar(destino, pacote);
 }

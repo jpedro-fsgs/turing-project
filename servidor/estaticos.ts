@@ -25,6 +25,8 @@ const TIPOS: Readonly<Record<string, string>> = Object.freeze({
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.woff2': 'font/woff2',
+  '.webmanifest': 'application/manifest+json',
+  '.bin': 'application/octet-stream',
 });
 
 /** As versões comprimidas que o build deixa ao lado do original, da melhor para a pior. */
@@ -60,8 +62,9 @@ interface Arquivo {
 }
 
 /**
- * O site inteiro, na memória. São poucas centenas de KB, e assim nenhum endereço que
- * chega pela rede vira caminho de arquivo: o que não estava na pasta não existe.
+ * O site inteiro, na memória. São uns 4 MB, quase tudo do vocabulário, e assim nenhum
+ * endereço que chega pela rede vira caminho de arquivo: o que não estava na pasta não
+ * existe.
  */
 export class Site {
   readonly #pasta: string;
@@ -101,6 +104,11 @@ export class Site {
     if (!pagina) throw new Error(`Não há site em ${this.#pasta}. Rode npm run build.`);
     this.#arquivos = arquivos;
     this.#cabecalhos = montarCabecalhos(String(pagina.corpo));
+  }
+
+  /** Se um arquivo é desta versão do site. */
+  tem(caminho: string) {
+    return this.#arquivos.has(caminho);
   }
 
   async servir(req: IncomingMessage, res: ServerResponse, enderecoPublico: string | null) {

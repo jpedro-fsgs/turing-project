@@ -76,7 +76,6 @@ test('o que já saiu não muda mais, e o resto ainda pode mudar', async ({ mesa 
   // Os tokens que saíram ficam pintados atrás do campo.
   const pintados = ana.locator('.espelho .token');
   await expect(pintados.first()).toHaveText('uma');
-  await expect(pintados.last()).toHaveClass(/token--cabeca/);
 
   await campo(ana).fill('outra coisa');
   await expect(campo(ana)).toHaveValue(texto);

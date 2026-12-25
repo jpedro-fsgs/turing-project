@@ -14,6 +14,8 @@ export interface Avisos {
   aoFechar: (codigo: number) => void;
 }
 export interface Canal {
+  /** A sala roda nesta página, e não num servidor. */
+  readonly aqui?: boolean;
   enviar: (msg: MensagemCliente) => void;
   fechar: () => void;
 }
@@ -41,7 +43,9 @@ type Rede = 'parada' | 'ligando' | 'ligada' | 'religando' | 'outra-aba';
 /** Várias teclas viram um envio só. O stream dá tempo de sobra para isso. */
 const ATRASO_RASCUNHO = 80;
 const ESPERAS = Object.freeze([400, 1_000, 2_000, 4_000, 8_000]);
+/** Por que o servidor desligou, nos códigos que ele usa. */
 const ABERTO_EM_OUTRA_ABA = 4001;
+const PAGINA_ANTIGA = 4002;
 
 /**
  * Tudo o que a tela mostra, e o que ela pode pedir. Guarda o estado, fala com o
@@ -51,7 +55,7 @@ export class Loja {
   jogo: Estado = ESTADO_INICIAL;
   rede: Rede = 'parada';
 
-  readonly #abrirCanal: (avisos: Avisos) => Canal;
+  readonly #abrirCanal: (avisos: Avisos, primeira: MensagemCliente) => Canal;
   readonly #guarda: Guarda;
   readonly #relogio: Relogio;
   readonly #ouvintes = new Set<() => void>();
@@ -67,13 +71,19 @@ export class Loja {
     guarda,
     relogio = relogioReal,
   }: {
-    abrirCanal: (avisos: Avisos) => Canal;
+    /** @param primeira o que vai ser pedido assim que o canal abrir */
+    abrirCanal: (avisos: Avisos, primeira: MensagemCliente) => Canal;
     guarda: Guarda;
     relogio?: Relogio;
   }) {
     this.#abrirCanal = abrirCanal;
     this.#guarda = guarda;
     this.#relogio = relogio;
+  }
+
+  /** A sala roda nesta página: ninguém mais entra nela, e não há para onde voltar. */
+  get aqui() {
+    return this.#canal?.aqui === true;
   }
 
   assinar(ouvinte: () => void): () => void {
@@ -89,7 +99,8 @@ export class Loja {
    */
   pedir(msg: MensagemCliente) {
     this.#mudar({ ...this.jogo, erro: null, fora: null });
-    if (this.rede === 'ligada') this.#canal?.enviar(msg);
+    const serve = this.rede === 'ligada' && (!this.aqui || msg.tipo === 'treinar');
+    if (serve) this.#canal?.enviar(msg);
     else this.#ligar(msg, 'ligando');
   }
 
@@ -174,7 +185,7 @@ export class Loja {
     this.#primeira = primeira;
     this.rede = rede;
     /** Os avisos de um canal que já foi trocado são ignorados. */
-    const canal: Canal = this.#abrirCanal({
+    const avisos: Avisos = {
       aoAbrir: () => {
         if (this.#canal !== canal) return;
         this.rede = this.rede === 'religando' ? 'religando' : 'ligada';
@@ -187,7 +198,8 @@ export class Loja {
       aoFechar: (codigo) => {
         if (this.#canal === canal) this.#caiu(codigo);
       },
-    });
+    };
+    const canal: Canal = this.#abrirCanal(avisos, primeira);
     this.#canal = canal;
     this.#avisar();
   }
@@ -201,7 +213,7 @@ export class Loja {
       this.rede = 'ligada';
       this.#tentativas = 0;
       this.#primeira = null;
-      this.#guarda.gravar({ codigo: msg.codigo, ficha: msg.ficha });
+      if (!this.aqui) this.#guarda.gravar({ codigo: msg.codigo, ficha: msg.ficha });
       return;
     }
     if (msg.tipo === 'fora') {
@@ -209,8 +221,10 @@ export class Loja {
       return;
     }
     if (msg.tipo === 'erro' && this.rede === 'religando') {
-      // O lugar não existe mais: a sala fechou, ou a espera acabou.
-      this.#esquecer({ ...ESTADO_INICIAL, fora: 'expirou' });
+      // O lugar não existe mais. A sala, talvez.
+      const acabou = msg.codigo === 'sala-inexistente';
+      const volta = acabou ? null : (this.#guarda.ler()?.codigo ?? null);
+      this.#esquecer({ ...ESTADO_INICIAL, fora: acabou ? 'fechada' : 'expirou', volta });
       return;
     }
     if (msg.tipo === 'erro') this.#primeira = null;
@@ -230,18 +244,16 @@ export class Loja {
       this.#avisar();
       return;
     }
+    if (codigo === PAGINA_ANTIGA) {
+      this.#desistir('versao', 'Esta página ainda é a versão de antes.');
+      return;
+    }
     if (!lugar) {
-      const pedia = this.#primeira !== null;
-      this.#esquecer({
-        ...ESTADO_INICIAL,
-        erro: pedia
-          ? {
-              codigo: 'rede',
-              mensagem: 'O servidor não respondeu. Confira a internet e tente de novo.',
-              vez: (this.jogo.erro?.vez ?? 0) + 1,
-            }
-          : null,
-      });
+      if (this.#primeira) {
+        this.#desistir('rede', 'O servidor não respondeu. Confira a internet e tente de novo.');
+      } else {
+        this.#esquecer(ESTADO_INICIAL);
+      }
       return;
     }
     this.rede = 'religando';
@@ -258,6 +270,16 @@ export class Loja {
     this.#religar(lugar);
   }
 
+  /** Volta à tela inicial para contar o que houve com a conexão. */
+  #desistir(codigo: 'rede' | 'versao', mensagem: string) {
+    const { erro, volta } = this.jogo;
+    this.#esquecer({
+      ...ESTADO_INICIAL,
+      volta,
+      erro: { codigo, mensagem, vez: (erro?.vez ?? 0) + 1 },
+    });
+  }
+
   /** Volta à tela inicial, sem lugar guardado. */
   #esquecer(jogo: Estado) {
     this.#cancelarRetorno?.();
@@ -266,7 +288,8 @@ export class Loja {
     this.#canal?.fechar();
     this.#canal = null;
     this.#primeira = null;
-    this.#guarda.gravar(null);
+    // Sem lugar para largar, o convite do endereço continua valendo.
+    if (this.#guarda.ler()) this.#guarda.gravar(null);
     this.rede = 'parada';
     this.#mudar(jogo);
   }

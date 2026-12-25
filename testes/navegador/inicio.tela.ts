@@ -1,4 +1,5 @@
 // A tela inicial: abrir sala, entrar em uma, e o que ela conta a quem volta.
+import { FUNDOS } from '../../app/tema.ts';
 import { limparCodigo } from '../../jogo/texto.ts';
 import { expect, test } from './mesa.ts';
 import type { Page } from 'playwright/test';
@@ -183,24 +184,30 @@ test('quem volta sem ter pedido fica sabendo por quê', async ({ mesa }) => {
   await expect(ana.getByRole('listitem').filter({ hasText: 'Beto' })).toContainText('Sem conexão');
   await mesa.andar(91_000);
   await esquecido.unroute('**/*');
-  await expect(aviso(esquecido)).toContainText('Seu lugar na sala expirou');
+  await expect(aviso(esquecido)).toContainText('A sala não esperou por você');
+  // Ela ainda está aberta, e o código já vem preenchido.
+  await expect(esquecido.getByLabel('Código da sala')).toHaveValue(sala);
 
-  mesa.servidor.desligar().catch(() => {});
+  mesa.desligar().catch(() => {});
   await expect(aviso(ana)).toContainText('O servidor reiniciou');
 });
 
 test('o apelido e o tema ficam para a próxima visita', async ({ mesa }) => {
   const aba = await mesa.abrir();
   const raiz = aba.locator('html');
+  const barra = aba.locator('meta[name="theme-color"]');
   await expect(raiz).not.toHaveAttribute('data-theme', 'claro');
+  await expect(barra).toHaveAttribute('content', FUNDOS.escuro);
   await botao(aba, 'Usar tema claro').click();
   await expect(raiz).toHaveAttribute('data-theme', 'claro');
+  await expect(barra).toHaveAttribute('content', FUNDOS.claro);
   await mesa.abrirSala(aba, 'Ana');
   await aba.getByRole('button', { name: 'Sair da sala' }).click();
   await botao(aba, 'Criar sala').waitFor();
   await aba.reload();
   await expect(nome(aba)).toHaveValue('Ana');
   await expect(raiz).toHaveAttribute('data-theme', 'claro');
+  await expect(barra).toHaveAttribute('content', FUNDOS.claro);
   await botao(aba, 'Usar tema escuro').click();
   await expect(raiz).toHaveAttribute('data-theme', 'escuro');
 });

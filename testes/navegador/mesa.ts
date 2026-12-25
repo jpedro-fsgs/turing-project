@@ -19,7 +19,7 @@ import type { Fase, MensagemCrua, VistaPartida } from '../../jogo/tipos.ts';
 const INICIO = Date.UTC(2026, 11, 24, 12);
 
 /** Os prazos vêm no horário do servidor: a página precisa estar no mesmo instante. */
-const pararRelogio = (aba: Page) => aba.clock.setFixedTime(INICIO);
+export const pararRelogio = (aba: Page) => aba.clock.setFixedTime(INICIO);
 
 /**
  * O Safari registra como erro que não conhece esta parte do viewport, e a ignora. Ela
@@ -47,10 +47,11 @@ export class Mesa {
   readonly conexoes: WebSocket[] = [];
   /** O que o servidor recebeu, na ordem. */
   readonly recebidas: MensagemCrua[] = [];
-  /** O que deu errado nas páginas. Tem de acabar vazio. */
-  readonly problemas: string[] = [];
-  /** Quem chega é desligado na hora, como num servidor que não responde. */
-  foraDoAr = false;
+  /** Tudo o que as páginas registraram como erro. */
+  readonly #problemas: string[] = [];
+  #foraDoAr = false;
+  /** Se o servidor deixou de atender em algum momento do teste. */
+  #jaCaiu = false;
   /** Nada do que o servidor manda chega, como numa rede que some sem fechar a conexão. */
   mudo = false;
   /** A partida como o servidor a contou por último, a quem quer que seja. */
@@ -60,7 +61,7 @@ export class Mesa {
   readonly #navegador: Browser;
   readonly #pessoas: BrowserContext[] = [];
   /** Em cada página medida, o que falta para guardar a medida. */
-  readonly #medidas: (() => Promise<void>)[] = [];
+  readonly #medidas = new Map<Page, () => Promise<void>>();
   #servidor: Awaited<ReturnType<typeof subir>> | null = null;
 
   constructor(navegador: Browser) {
@@ -72,6 +73,30 @@ export class Mesa {
       lerConfig({ PORT: '0', MODELO_IA: 'nenhum', PASTA_DADOS: 'nenhuma', ...ambiente }),
       { avisar: () => {}, relogio: this.relogio, sorteio: sorteioComSemente(semente), cliente },
     );
+  }
+
+  /** Quem chega é desligado na hora, como num servidor que não responde. */
+  get foraDoAr() {
+    return this.#foraDoAr;
+  }
+
+  set foraDoAr(fora) {
+    this.#foraDoAr = fora;
+    this.#jaCaiu ||= fora;
+  }
+
+  /** Desliga o servidor no meio do teste, e ninguém mais responde naquele endereço. */
+  desligar() {
+    this.#jaCaiu = true;
+    return this.servidor.desligar();
+  }
+
+  /**
+   * O que deu errado nas páginas. Tem de acabar vazio. Se o servidor saiu do ar, cada
+   * conexão que não abriu também é um erro para o navegador, e aí é o esperado.
+   */
+  get problemas() {
+    return this.#problemas.filter((p) => !this.#jaCaiu || !/WebSocket|\bws:\/\//.test(p));
   }
 
   get servidor() {
@@ -103,22 +128,35 @@ export class Mesa {
 
   /**
    * Abre o jogo no navegador de uma pessoa nova.
+   * @param opcoes sem `serviceWorkers: 'allow'`, nada fica guardado no aparelho
    * @param preparar o que fazer com a aba antes de a página abrir
    */
   async abrir(caminho = '', opcoes: BrowserContextOptions = {}, preparar = pararRelogio) {
-    const pessoa = await this.#navegador.newContext(opcoes);
+    const pessoa = await this.#navegador.newContext({ serviceWorkers: 'block', ...opcoes });
     this.#pessoas.push(pessoa);
+    return this.abrirAba(pessoa, caminho, preparar);
+  }
+
+  /** Abre o jogo em mais uma aba do navegador de alguém. */
+  async abrirAba(pessoa: BrowserContext, caminho = '', preparar = pararRelogio) {
     const aba = await pessoa.newPage();
-    vigiar(aba, this.endereco, this.problemas);
+    vigiar(aba, this.endereco, this.#problemas);
     if (MEDIR) await this.#medir(aba);
     await preparar(aba);
     await aba.goto(this.endereco + caminho);
     return aba;
   }
 
+  /** Fecha uma aba no meio do teste, como a pessoa ou o celular fariam. */
+  async fecharAba(aba: Page) {
+    await this.#medidas.get(aba)?.();
+    this.#medidas.delete(aba);
+    await aba.close();
+  }
+
   async #medir(aba: Page) {
     await aba.coverage.startJSCoverage({ resetOnNavigation: false });
-    this.#medidas.push(async () => {
+    this.#medidas.set(aba, async () => {
       const medidas = await aba.coverage.stopJSCoverage();
       const pasta = join(RAIZ, 'dist', 'cobertura');
       await mkdir(pasta, { recursive: true });
@@ -178,10 +216,33 @@ export class Mesa {
   }
 
   async fechar() {
-    for (const guardar of this.#medidas) await guardar();
+    for (const guardar of this.#medidas.values()) await guardar();
     for (const pessoa of this.#pessoas) await pessoa.close();
     await this.#servidor?.desligar();
   }
+}
+
+/** Sobe uma mesa, empresta, e desmonta tudo no fim. */
+export async function comMesa(
+  navegador: Browser,
+  opcoes: Opcoes,
+  usar: (mesa: Mesa) => Promise<void>,
+) {
+  const mesa = new Mesa(navegador);
+  // oxlint-disable-next-line typescript/unbound-method
+  const { atender } = Salas.prototype;
+  Salas.prototype.atender = function (ws, endereco) {
+    mesa.ouvir(ws);
+    atender.call(this, ws, endereco);
+  };
+  try {
+    await mesa.subir(opcoes);
+    await usar(mesa);
+  } finally {
+    await mesa.fechar();
+    Salas.prototype.atender = atender;
+  }
+  return mesa;
 }
 
 interface Opcoes {
@@ -197,18 +258,8 @@ export const test = base.extend<Opcoes & { mesa: Mesa }>({
   semente: [1, { option: true }],
   cliente: [undefined, { option: true }],
   mesa: async ({ browser, ambiente, semente, cliente }, usar) => {
-    const mesa = new Mesa(browser);
-    // oxlint-disable-next-line typescript/unbound-method
-    const { atender } = Salas.prototype;
-    Salas.prototype.atender = function (ws, endereco) {
-      mesa.ouvir(ws);
-      atender.call(this, ws, endereco);
-    };
-    await mesa.subir({ ambiente, semente, cliente });
-    await usar(mesa);
-    await mesa.fechar();
-    Salas.prototype.atender = atender;
-    expect(mesa.problemas).toEqual([]);
+    const { problemas } = await comMesa(browser, { ambiente, semente, cliente }, usar);
+    expect(problemas).toEqual([]);
   },
 });
 

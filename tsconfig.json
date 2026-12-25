@@ -8,5 +8,5 @@
     "jsx": "react-jsx",
     "jsxImportSource": "preact"
   },
-  "include": ["jogo", "ferramentas", "testes", "playwright.config.ts", "app/modulos.d.ts"]
+  "include": ["jogo", "ferramentas", "testes", "playwright.config.ts", "app/ambiente.d.ts"]
 }

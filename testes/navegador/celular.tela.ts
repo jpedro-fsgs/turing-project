@@ -1,5 +1,6 @@
 // O jogo no celular, e o que muda de uma largura para outra.
 import { campo, dizer, falar, irAoPlacar, jogar, votar } from './jogadas.ts';
+import { existe } from '../apoio.ts';
 import { expect, test } from './mesa.ts';
 import type { Page } from 'playwright/test';
 
@@ -101,6 +102,31 @@ test('o menu abre como gaveta, prende o foco e fecha com Esc, toque fora ou bot�
   await expect(ana.getByLabel('Seu apelido')).toBeVisible();
 });
 
+test('a gaveta sai da frente quando a tela por baixo muda, e não volta sozinha', async ({
+  mesa,
+}) => {
+  const { ana } = await jogar(mesa, {}, 2, { viewport: CELULAR });
+  const gaveta = ana.getByRole('complementary', { name: 'Partida e ajuda' });
+  const doFim = ana.getByRole('heading', { level: 1 });
+  await mesa.ate('escrita');
+  await ana.getByRole('button', { name: 'Abrir menu' }).click();
+  await gaveta.getByRole('button', { name: 'Encerrar partida' }).click();
+  await ana.getByRole('dialog').getByRole('button', { name: 'Encerrar partida' }).click();
+  await expect(gaveta).not.toBeInViewport();
+  await expect(doFim).toBeFocused();
+
+  // Quem comanda começou outra com a gaveta desta pessoa aberta.
+  await ana.getByRole('button', { name: 'Abrir menu' }).click();
+  await expect(gaveta).toBeInViewport();
+  mesa.conexoes[0].emit('message', Buffer.from('{"tipo":"iniciar"}'), false);
+  await expect(gaveta).not.toBeInViewport();
+  await mesa.ate('escrita');
+  await expect(campo(ana)).toBeVisible();
+  mesa.conexoes[0].emit('message', Buffer.from('{"tipo":"encerrar"}'), false);
+  await expect(doFim).toBeFocused();
+  await expect(gaveta).not.toBeInViewport();
+});
+
 test('virar a tela para larga com a gaveta aberta não deixa a página presa', async ({ mesa }) => {
   const ana = await mesa.abrir('', { viewport: CELULAR });
   await mesa.abrirSala(ana, 'Ana');
@@ -137,6 +163,64 @@ test('com o teclado aberto, o campo e o botão continuam à vista', async ({ mes
   });
   await abrirTeclado(844);
   await expect(ana.locator('html')).not.toHaveAttribute('data-baixa');
+});
+
+/** Onde está o que tem a cor da linha do stream, medido numa foto do campo de escrita. */
+async function acharLinha(aba: Page) {
+  const corrida = existe(await aba.locator('.corrida').boundingBox());
+  const foto = await aba.screenshot({ clip: corrida });
+  return aba.evaluate(
+    async ({ png, x, y }) => {
+      const imagem = new Image();
+      imagem.src = `data:image/png;base64,${png}`;
+      await imagem.decode();
+      const { width, height } = imagem;
+      const tela = Object.assign(document.createElement('canvas'), { width, height });
+      const pincel = tela.getContext('2d') as CanvasRenderingContext2D;
+      pincel.drawImage(imagem, 0, 0);
+      const { data } = pincel.getImageData(0, 0, width, height);
+      const pontos = Array.from({ length: width * height }, (_, i) => i).filter(
+        (i) => data[i * 4] > 200 && data[i * 4 + 1] < 110 && data[i * 4 + 2] < 140,
+      );
+      const meio = (valores: number[]) => (Math.min(...valores) + Math.max(...valores) + 1) / 2;
+      return {
+        x: x + meio(pontos.map((i) => i % width)),
+        y: y + meio(pontos.map((i) => Math.floor(i / width))),
+      };
+    },
+    { png: foto.toString('base64'), x: corrida.x, y: corrida.y },
+  );
+}
+
+test('a linha do stream para onde a mensagem parou, também quando a palavra desce de linha', async ({
+  mesa,
+}) => {
+  // Para fotografar, o Playwright mexe no estilo da página, e a política dela não deixaria.
+  const { ana, outros } = await jogar(mesa, {}, 2, { viewport: CELULAR, bypassCSP: true });
+  await mesa.ate('escrita');
+  await falar(mesa, outros);
+  const texto = 'Certamente. A questão levantada é multifacetada e, em última análise, simples';
+  await mesa.receber({ tipo: 'rascunho', texto }, () => campo(ana).fill(texto));
+  const ultimo = ana.locator('.espelho .token').last();
+  const conferir = async (token: string, linhas: number) => {
+    await mesa.ateSair(texto.slice(0, texto.indexOf(token) + token.length), texto);
+    await expect(ultimo).toHaveText(token, { useInnerText: false });
+    const pedacos = await ultimo.evaluate((el) =>
+      [...el.getClientRects()].map(({ right, top, bottom }) => ({
+        x: right,
+        y: (top + bottom) / 2,
+      })),
+    );
+    expect(pedacos).toHaveLength(linhas);
+    const fim = existe(pedacos.at(-1));
+    const linha = await acharLinha(ana);
+    expect(Math.abs(linha.x - fim.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(linha.y - fim.y)).toBeLessThanOrEqual(1);
+  };
+  await conferir(' levant', 1);
+  // O espaço fica na linha de cima, e o resto do token começa a de baixo.
+  await conferir(' multif', 2);
+  await conferir(' em', 1);
 });
 
 test('uma partida inteira cabe no celular, do convite ao placar', async ({ mesa }) => {

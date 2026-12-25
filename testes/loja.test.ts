@@ -4,6 +4,7 @@ import test from 'node:test';
 import { criarDestinatario } from '../jogo/correio.ts';
 import { RelogioFalso } from '../jogo/relogio.ts';
 import { sorteioComSemente } from '../jogo/sorteio.ts';
+import { abrirQuandoDer } from '../app/espera.ts';
 import { ESTADO_INICIAL, aplicar } from '../app/estado.ts';
 import { criarCanalLocal } from '../app/local.ts';
 import { Loja } from '../app/loja.ts';
@@ -293,9 +294,61 @@ test('se a sala guardada não existe mais, a tela inicial diz isso', async () =>
   guarda.gravar({ codigo: 'ZZZZZ', ficha: 'velha' });
   loja.retomar();
   await relogio.avancar(0);
-  assert.equal(loja.jogo.fora, 'expirou');
+  assert.equal(loja.jogo.fora, 'fechada');
+  assert.equal(loja.jogo.volta, null);
   assert.equal(guarda.ler(), null);
   assert.equal(loja.rede, 'parada');
+});
+
+test('quem demora a voltar perde o lugar, mas não o caminho da sala', async () => {
+  const { relogio, pessoa } = montar();
+  const [ana, beto] = [pessoa(), pessoa()];
+  ana.loja.pedir({ tipo: 'criar', nome: 'Ana' });
+  await relogio.avancar(0);
+  const { codigo } = salaDe(ana.loja);
+  beto.loja.entrar('Beto', codigo);
+  await relogio.avancar(0);
+  beto.rede.ligada = false;
+  beto.rede.cair();
+  await relogio.avancar(10 * 60_000);
+  assert.equal(salaDe(ana.loja).jogadores.length, 1);
+
+  beto.rede.ligada = true;
+  beto.loja.tentarAgora();
+  await relogio.avancar(0);
+  assert.equal(beto.loja.jogo.fora, 'expirou');
+  assert.equal(beto.loja.jogo.volta, codigo);
+  assert.equal(beto.guarda.ler(), null);
+  beto.loja.entrar('Beto', codigo);
+  await relogio.avancar(0);
+  assert.equal(beto.loja.jogo.volta, null);
+  assert.equal(salaDe(ana.loja).jogadores.length, 2);
+});
+
+test('uma página de antes da atualização não insiste, e fica com o convite', async () => {
+  const { relogio, pessoa } = montar();
+  const memoria = memoriaDeVerdade();
+  let mudancas = 0;
+  const { loja, rede, guarda } = pessoa(criarGuarda(memoria, memoria, () => mudancas++));
+  rede.ligada = false;
+  loja.entrar('Ana', 'BCDFG');
+  existe(rede.conexoes[0]).close(4002);
+  await relogio.avancar(60_000);
+  assert.equal(erroDe(loja), 'versao');
+  assert.equal(loja.rede, 'parada');
+  assert.equal(rede.conexoes.length, 1);
+  assert.equal(mudancas, 0, 'o convite saiu do endereço');
+
+  // Quem estava numa sala a perdeu junto: elas não passam de uma versão para a outra.
+  rede.ligada = true;
+  loja.pedir({ tipo: 'criar', nome: 'Ana' });
+  await relogio.avancar(0);
+  assert.ok(guarda.ler());
+  existe(rede.conexoes.at(-1)).close(4002);
+  await relogio.avancar(60_000);
+  assert.equal(erroDe(loja), 'versao');
+  assert.equal(guarda.ler(), null);
+  assert.equal(rede.conexoes.length, 2);
 });
 
 test('a queda no meio da escrita não perde o que se digitou enquanto isso', async () => {
@@ -446,6 +499,84 @@ test('sair funciona com e sem conexão', async () => {
     assert.equal(guarda.ler(), null);
   }
   assert.equal(relogio.pendentes > 0, true, 'a sala vazia ainda espera por quem caiu');
+});
+
+test('o treino dentro da página não vira lugar para voltar, nem atende outro pedido', async () => {
+  const { relogio, pessoa } = montar();
+  const { rede, guarda } = pessoa();
+  const treino = criarCanalLocal(casa(relogio));
+  const abertos: string[] = [];
+  const loja = new Loja({
+    guarda,
+    relogio,
+    abrirCanal(avisos, primeira) {
+      abertos.push(primeira.tipo);
+      if (primeira.tipo !== 'treinar') return rede.abrirCanal(avisos);
+      return abrirQuandoDer(() => Promise.resolve(treino), avisos);
+    },
+  });
+  assert.equal(loja.aqui, false);
+  for (const nome of ['IA', 'Ana']) {
+    loja.pedir({ tipo: 'treinar', nome });
+    await relogio.avancar(0);
+  }
+  assert.ok(loja.jogo.partida);
+  assert.equal(loja.aqui, true);
+  assert.equal(guarda.ler(), null);
+  assert.deepEqual(abertos, ['treinar'], 'a sala da página já estava aberta');
+
+  loja.sair();
+  await relogio.avancar(0);
+  assert.equal(loja.jogo.fora, 'saiu');
+  loja.pedir({ tipo: 'criar', nome: 'Ana' });
+  await relogio.avancar(0);
+  assert.equal(loja.aqui, false);
+  assert.equal(guarda.ler()?.codigo, salaDe(loja).codigo);
+  assert.deepEqual(abertos, ['treinar', 'criar']);
+});
+
+test('um canal que demora a existir abre tarde, avisa se falhar e some se ninguém o quer', async () => {
+  const aberturas = [
+    Promise.withResolvers<ReturnType<typeof criarCanalLocal>>(),
+    Promise.withResolvers<ReturnType<typeof criarCanalLocal>>(),
+    Promise.withResolvers<ReturnType<typeof criarCanalLocal>>(),
+  ];
+  const { relogio, pessoa } = montar();
+  let vez = 0;
+  const loja = new Loja({
+    guarda: pessoa().guarda,
+    relogio,
+    abrirCanal: (avisos) => abrirQuandoDer(() => aberturas[vez++].promise, avisos),
+  });
+  const treinar = () => loja.pedir({ tipo: 'treinar', nome: 'Ana' });
+  treinar();
+  await relogio.avancar(1_000);
+  assert.equal(loja.rede, 'ligando');
+  aberturas[0].reject(new Error('sem internet'));
+  await relogio.avancar(0);
+  assert.equal(erroDe(loja), 'rede');
+  assert.equal(loja.rede, 'parada');
+
+  // A pessoa não esperou. O que chega depois é do pedido que ela trocou.
+  treinar();
+  treinar();
+  let abriu = 0;
+  const treino = criarCanalLocal(casa(relogio));
+  const contar: typeof treino = (avisos) => {
+    abriu++;
+    return treino(avisos);
+  };
+  aberturas[1].resolve(contar);
+  await relogio.avancar(0);
+  assert.equal(abriu, 0);
+  assert.equal(loja.rede, 'ligando');
+  aberturas[2].resolve(contar);
+  await relogio.avancar(0);
+  assert.equal(abriu, 1);
+  assert.equal(loja.rede, 'ligada');
+  assert.ok(loja.jogo.partida);
+  loja.sair();
+  await relogio.avancar(0);
 });
 
 test('o treino inteiro roda dentro da página, até o placar', async () => {

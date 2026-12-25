@@ -15,7 +15,7 @@
     "demo": "node ferramentas/construir.ts --demo",
     "dados": "node --env-file-if-exists=.env servidor/dados.ts",
     "imagens": "node ferramentas/imagens.ts",
-    "tipos": "tsc -p . && tsc -p app && tsc -p servidor",
+    "tipos": "tsc -p . && tsc -p app && tsc -p app/sw && tsc -p servidor",
     "lint": "oxlint && prettier --check .",
     "formatar": "prettier --write .",
     "pretest": "npm run build",

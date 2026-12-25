@@ -269,13 +269,11 @@ export const LateralDaPartida = lembrar(function LateralDaPartida({
   sala,
   partida,
   saldo,
-  soTreino,
 }: {
   loja: Loja;
   sala: VistaSala;
   partida: PartidaNaTela;
   saldo: number;
-  soTreino?: string;
 }) {
   const { rodada, pontos, outros, papel, config } = partida;
   return (
@@ -316,27 +314,19 @@ export const LateralDaPartida = lembrar(function LateralDaPartida({
           </li>
         )}
       </ul>
-      {sala.comando && <Comando loja={loja} trancada={sala.trancada} soTreino={soTreino} />}
+      {sala.comando && <Comando loja={loja} trancada={sala.trancada} />}
     </>
   );
 });
 
 /** O que quem comanda a sala faz com a partida andando. */
-function Comando({
-  loja,
-  trancada,
-  soTreino,
-}: {
-  loja: Loja;
-  trancada: boolean;
-  soTreino?: string;
-}) {
+function Comando({ loja, trancada }: { loja: Loja; trancada: boolean }) {
   const [encerrando, setEncerrando] = useState(false);
   return (
     <>
       <h2 class="av-lateral__grupo">Você comanda a sala</h2>
       <div class="comando">
-        {!soTreino && (
+        {!loja.aqui && (
           <Chave
             ligada={trancada}
             aoMudar={(ligada) => loja.enviar({ tipo: 'trancar', trancada: ligada })}

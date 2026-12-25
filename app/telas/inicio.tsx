@@ -3,10 +3,13 @@ import type { ComponentChildren } from 'preact';
 import { LIMITE_NOME } from '../../jogo/regras.ts';
 import { limparCodigo } from '../../jogo/texto.ts';
 import { Alerta, Icone, ImagemDoTema, Sinal, useFocoInicial } from '../componentes/basicos.tsx';
+import { Instalar } from '../componentes/instalar.tsx';
 import { Pontuacao } from '../componentes/regras.tsx';
 import { ASSINATURA } from '../imagens.ts';
 import { indice } from '../texto.ts';
+import { temVocabulario } from '../vocabulario.ts';
 import type { Estado } from '../estado.ts';
+import type { Instalacao } from '../instalacao.ts';
 import type { Loja } from '../loja.ts';
 
 /** Por que a pessoa voltou para cá sem pedir. */
@@ -14,8 +17,8 @@ const SAIDAS = {
   removido: ['Você não está mais na sala', 'Quem comanda a sala tirou seu nome da lista.'],
   fechada: ['A sala foi fechada', 'Crie outra ou entre com um código novo.'],
   expirou: [
-    'Seu lugar na sala expirou',
-    'A sala fechou ou esperou demais. Entre de novo com o código.',
+    'A sala não esperou por você',
+    'Entre de novo. Com a partida andando, você assiste e joga a próxima.',
   ],
   reinicio: ['O servidor reiniciou', 'As salas acabaram junto. Crie outra daqui a um minuto.'],
 } as const satisfies Record<
@@ -36,14 +39,16 @@ export function TelaInicio({
   loja,
   botaoTema,
   convite,
+  instalacao,
   nomeSalvo,
   salvarNome,
   soTreino,
 }: {
   loja: Loja;
   botaoTema: ComponentChildren;
-  /** Código que veio no endereço, ou vazio. */
+  /** O código da sala que chama: a do endereço, ou a de onde a pessoa caiu. Ou vazio. */
   convite: string;
+  instalacao?: Instalacao;
   nomeSalvo: string;
   salvarNome: (nome: string) => void;
   /** Na demonstração, quem joga como IA. */
@@ -51,6 +56,7 @@ export function TelaInicio({
 }) {
   const { erro, fora } = loja.jogo;
   const titulo = useFocoInicial(fora !== null);
+  const semInternet = useSemInternet();
   const [nome, setNome] = useState(nomeSalvo);
   const [codigo, setCodigo] = useState(convite);
   const [senha, setSenha] = useState('');
@@ -64,7 +70,9 @@ export function TelaInicio({
   const erroNome = erro?.codigo === 'nome' ? erro.mensagem : null;
   const erroCodigo = erro && DO_CODIGO.includes(erro.codigo) ? erro.mensagem : null;
   const erroSenha = erro?.codigo === 'senha' ? erro.mensagem : null;
-  const erroGeral = erro && !erroNome && !erroCodigo && !erroSenha ? erro.mensagem : null;
+  const antiga = erro?.codigo === 'versao' ? erro.mensagem : null;
+  const doCampo = erroNome ?? erroCodigo ?? erroSenha;
+  const erroGeral = erro && !doCampo && !antiga ? erro.mensagem : null;
 
   useEffect(() => {
     if (!erro) return;
@@ -145,132 +153,150 @@ export function TelaInicio({
           </p>
         </header>
 
-        <section class="av-card inicio__entrada" aria-labelledby="titulo-entrada">
-          <h2 id="titulo-entrada" class="av-card__titulo">
-            {soTreino
-              ? 'Jogar agora'
-              : comConvite
-                ? `Convite para a sala ${convite}`
-                : 'Começar a jogar'}
-          </h2>
-          {fora && fora !== 'saiu' && (
-            <Alerta tipo="aviso" titulo={SAIDAS[fora][0]}>
-              {SAIDAS[fora][1]}
-            </Alerta>
-          )}
-          {erroGeral && (
-            <Alerta tipo="perigo" titulo="Não deu para entrar">
-              {erroGeral}
-            </Alerta>
-          )}
+        <div class="inicio__entrada">
+          <section class="av-card inicio__cartao" aria-labelledby="titulo-entrada">
+            <h2 id="titulo-entrada" class="av-card__titulo">
+              {soTreino
+                ? 'Jogar agora'
+                : comConvite
+                  ? `Convite para a sala ${convite}`
+                  : 'Começar a jogar'}
+            </h2>
+            {fora && fora !== 'saiu' && (
+              <Alerta tipo="aviso" titulo={SAIDAS[fora][0]}>
+                {SAIDAS[fora][1]}
+              </Alerta>
+            )}
+            {antiga && (
+              <Alerta tipo="aviso" titulo="O jogo foi atualizado">
+                {antiga}{' '}
+                <button type="button" class="av-link" onClick={() => location.reload()}>
+                  Atualizar agora
+                </button>
+              </Alerta>
+            )}
+            {semInternet && !soTreino && (
+              <Alerta tipo="aviso" titulo="Sem internet">
+                {semInternet === 'com-treino'
+                  ? 'As salas voltam com a conexão. Dá para treinar sozinho, e a IA usa frases prontas.'
+                  : 'As salas e o treino voltam com a conexão.'}
+              </Alerta>
+            )}
+            {erroGeral && (
+              <Alerta tipo="perigo" titulo="Não deu para entrar">
+                {erroGeral}
+              </Alerta>
+            )}
 
-          <form id={principal} class="inicio__form" onSubmit={aoEnviar(principal)} novalidate>
-            <div class="av-campo">
-              <label class="av-campo__rotulo" for="nome">
-                Seu apelido
-              </label>
-              <input
-                ref={campoNome}
-                id="nome"
-                class="av-entrada"
-                // É do HTML, e o lint não conhece.
-                // oxlint-disable-next-line jsx-a11y/autocomplete-valid
-                autocomplete="nickname"
-                maxlength={LIMITE_NOME}
-                value={nome}
-                onInput={(e) => setNome(e.currentTarget.value)}
-                aria-invalid={erroNome !== null}
-                aria-describedby={erroNome ? 'erro-nome' : 'ajuda-nome'}
-              />
-              {erroNome ? (
-                <ErroDeCampo id="erro-nome" texto={erroNome} />
-              ) : (
-                <span id="ajuda-nome" class="av-campo__ajuda">
-                  Só aparece antes e depois da partida
-                </span>
-              )}
-            </div>
-            {principal === 'entrar' && campoDoCodigo}
-            {comSenha && (
+            <form id={principal} class="inicio__form" onSubmit={aoEnviar(principal)} novalidate>
               <div class="av-campo">
-                <label class="av-campo__rotulo" for="senha">
-                  Senha para abrir sala
+                <label class="av-campo__rotulo" for="nome">
+                  Seu apelido
                 </label>
                 <input
-                  ref={campoSenha}
-                  id="senha"
+                  ref={campoNome}
+                  id="nome"
                   class="av-entrada"
-                  type="password"
-                  autocomplete="current-password"
-                  value={senha}
-                  onInput={(e) => setSenha(e.currentTarget.value)}
-                  aria-invalid={erroSenha !== null}
-                  aria-describedby={erroSenha ? 'erro-senha' : undefined}
+                  // É do HTML, e o lint não conhece.
+                  // oxlint-disable-next-line jsx-a11y/autocomplete-valid
+                  autocomplete="nickname"
+                  maxlength={LIMITE_NOME}
+                  value={nome}
+                  onInput={(e) => setNome(e.currentTarget.value)}
+                  aria-invalid={erroNome !== null}
+                  aria-describedby={erroNome ? 'erro-nome' : 'ajuda-nome'}
                 />
-                {erroSenha && <ErroDeCampo id="erro-senha" texto={erroSenha} />}
+                {erroNome ? (
+                  <ErroDeCampo id="erro-nome" texto={erroNome} />
+                ) : (
+                  <span id="ajuda-nome" class="av-campo__ajuda">
+                    Só aparece antes e depois da partida
+                  </span>
+                )}
               </div>
-            )}
-            {principal === 'entrar' ? (
-              botaoEntrar
-            ) : (
-              <button
-                type="submit"
-                class="av-btn av-btn--primaria av-btn--g"
-                aria-busy={pedido === principal}
-              >
-                {principal === 'treinar'
-                  ? pedido
-                    ? 'Abrindo…'
-                    : 'Começar treino'
-                  : pedido === 'criar'
-                    ? 'Criando…'
-                    : 'Criar sala'}
-              </button>
-            )}
-          </form>
-
-          {!soTreino && !comConvite && (
-            <form
-              id="entrar"
-              class="inicio__form inicio__form--linha"
-              onSubmit={aoEnviar('entrar')}
-              novalidate
-            >
-              {campoDoCodigo} {botaoEntrar}
+              {principal === 'entrar' && campoDoCodigo}
+              {comSenha && (
+                <div class="av-campo">
+                  <label class="av-campo__rotulo" for="senha">
+                    Senha para abrir sala
+                  </label>
+                  <input
+                    ref={campoSenha}
+                    id="senha"
+                    class="av-entrada"
+                    type="password"
+                    autocomplete="current-password"
+                    value={senha}
+                    onInput={(e) => setSenha(e.currentTarget.value)}
+                    aria-invalid={erroSenha !== null}
+                    aria-describedby={erroSenha ? 'erro-senha' : undefined}
+                  />
+                  {erroSenha && <ErroDeCampo id="erro-senha" texto={erroSenha} />}
+                </div>
+              )}
+              {principal === 'entrar' ? (
+                botaoEntrar
+              ) : (
+                <button
+                  type="submit"
+                  class="av-btn av-btn--primaria av-btn--g"
+                  aria-busy={pedido === principal}
+                >
+                  {principal === 'treinar'
+                    ? pedido
+                      ? 'Abrindo…'
+                      : 'Começar treino'
+                    : pedido === 'criar'
+                      ? 'Criando…'
+                      : 'Criar sala'}
+                </button>
+              )}
             </form>
-          )}
 
-          {soTreino ? (
-            <p class="av-campo__ajuda">
-              {TREINO}. {soTreino}
-            </p>
-          ) : (
-            <div class="inicio__outros">
-              {comConvite && (
+            {!soTreino && !comConvite && (
+              <form
+                id="entrar"
+                class="inicio__form inicio__form--linha"
+                onSubmit={aoEnviar('entrar')}
+                novalidate
+              >
+                {campoDoCodigo} {botaoEntrar}
+              </form>
+            )}
+
+            {soTreino ? (
+              <p class="av-campo__ajuda">
+                {TREINO}. {soTreino}
+              </p>
+            ) : (
+              <div class="inicio__outros">
+                {comConvite && (
+                  <button
+                    type="button"
+                    class="av-btn av-btn--secundaria"
+                    aria-busy={pedido === 'criar'}
+                    onClick={() => pedir('criar')}
+                  >
+                    {pedido === 'criar' ? 'Criando…' : 'Criar outra sala'}
+                  </button>
+                )}
                 <button
                   type="button"
                   class="av-btn av-btn--secundaria"
-                  aria-busy={pedido === 'criar'}
-                  onClick={() => pedir('criar')}
+                  aria-busy={pedido === 'treinar'}
+                  aria-describedby="ajuda-treino"
+                  onClick={() => pedir('treinar')}
                 >
-                  {pedido === 'criar' ? 'Criando…' : 'Criar outra sala'}
+                  {pedido === 'treinar' ? 'Abrindo…' : 'Treinar sozinho'}
                 </button>
-              )}
-              <button
-                type="button"
-                class="av-btn av-btn--secundaria"
-                aria-busy={pedido === 'treinar'}
-                aria-describedby="ajuda-treino"
-                onClick={() => pedir('treinar')}
-              >
-                {pedido === 'treinar' ? 'Abrindo…' : 'Treinar sozinho'}
-              </button>
-              <span id="ajuda-treino" class="av-campo__ajuda">
-                {TREINO}
-              </span>
-            </div>
-          )}
-        </section>
+                <span id="ajuda-treino" class="av-campo__ajuda">
+                  {TREINO}
+                </span>
+              </div>
+            )}
+          </section>
+          {instalacao && <Instalar instalacao={instalacao} />}
+        </div>
 
         <section class="inicio__regras" aria-labelledby="titulo-regras">
           <h2 id="titulo-regras" class="titulo-secao">
@@ -287,14 +313,12 @@ export function TelaInicio({
                   ela sai cortada.
                 </p>
                 <p class="corrida corrida--figura" aria-hidden="true">
-                  {EXEMPLO.saiu.map((t, i) => (
-                    <span
-                      key={i}
-                      class={`token ${i === EXEMPLO.saiu.length - 1 ? 'token--cabeca' : ''}`}
-                    >
+                  {EXEMPLO.saiu.map((t) => (
+                    <span key={t} class="token">
                       {t}
                     </span>
                   ))}
+                  <span class="cabeca" />
                   {EXEMPLO.falta}
                   <span class="cursor" />
                 </p>
@@ -337,6 +361,27 @@ export function TelaInicio({
 }
 
 const TREINO = 'Você, quatro jogadores simulados e a IA, em três rodadas';
+
+/** O que sobra quando o aparelho fica sem rede, ou null com ela. */
+function useSemInternet() {
+  const [resta, setResta] = useState<'com-treino' | 'nada' | null>(null);
+  useEffect(() => {
+    const ver = async () => {
+      if (navigator.onLine) return setResta(null);
+      const treina = await temVocabulario();
+      if (!navigator.onLine) setResta(treina ? 'com-treino' : 'nada');
+    };
+    const aoMudar = () => void ver();
+    aoMudar();
+    addEventListener('online', aoMudar);
+    addEventListener('offline', aoMudar);
+    return () => {
+      removeEventListener('online', aoMudar);
+      removeEventListener('offline', aoMudar);
+    };
+  }, []);
+  return resta;
+}
 
 function ErroDeCampo({ id, texto }: { id: string; texto: string }) {
   return (

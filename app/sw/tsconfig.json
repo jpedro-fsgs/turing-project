@@ -1,0 +1,10 @@
+// O service worker roda à parte: sem página, e com o que só ele tem.
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "WebWorker"],
+    "types": []
+  },
+  "include": ["."]
+}

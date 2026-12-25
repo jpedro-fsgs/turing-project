@@ -1,6 +1,7 @@
 // O que uma pessoa faz numa partida, para os testes que precisam chegar até um ponto dela.
 import { existe } from '../apoio.ts';
-import type { Locator, Page } from 'playwright/test';
+import { pararRelogio } from './mesa.ts';
+import type { BrowserContextOptions, Locator, Page } from 'playwright/test';
 import type { VistaPartida } from '../../jogo/tipos.ts';
 import type { Ligacao } from '../apoio.ts';
 import type { Mesa } from './mesa.ts';
@@ -16,9 +17,48 @@ export const mensagens = (aba: Page) => aba.locator('.conversa .mensagem, .carta
 export const votosNa = async (carta: Locator) =>
   Number.parseInt(await carta.locator('.carta__votos').innerText(), 10);
 
+// ─── No celular ───────────────────────────────────────────────────────────
+
+export const CELULAR = { viewport: { width: 390, height: 844 }, hasTouch: true };
+
+/** Vale para esta aba e para as próximas deste aparelho. */
+const dizerQue = (instalado: boolean) => async (aba: Page) => {
+  await pararRelogio(aba);
+  await aba.context().addInitScript((standalone) => {
+    Object.defineProperty(navigator, 'standalone', { value: standalone });
+  }, instalado);
+};
+export const PELA_TELA_INICIAL = dizerQue(true);
+export const NO_SAFARI = dizerQue(false);
+
+/** O navegador se oferece para instalar. Devolve se a página guardou a oferta para depois. */
+export const oferecerInstalacao = (aba: Page) =>
+  aba.evaluate(() => {
+    const pedido = Object.assign(new Event('beforeinstallprompt', { cancelable: true }), {
+      prompt: () => Promise.resolve(void (document.title = 'perguntou')),
+    });
+    return !dispatchEvent(pedido);
+  });
+
+/** Para o servidor, uma página velha é a que veio com um script que ele não tem mais. */
+export const envelhecer = (aba: Page) =>
+  aba.evaluate(() => {
+    document
+      .querySelector('script[type="module"]')
+      ?.setAttribute('src', 'ativos/principal-VELHA.js');
+  });
+
+// ─── Na partida ───────────────────────────────────────────────────────────
+
 /** Ana manda pela tela. Os outros jogam sem navegador, para o teste ser curto. */
-export async function jogar(mesa: Mesa, regras: Record<string, string> = {}, quantos = 2) {
-  const ana = await mesa.abrir();
+export async function jogar(
+  mesa: Mesa,
+  regras: Record<string, string> = {},
+  quantos = 2,
+  opcoes: BrowserContextOptions = {},
+  preparar?: (aba: Page) => Promise<void>,
+) {
+  const ana = await mesa.abrir('', opcoes, preparar);
   const sala = await mesa.abrirSala(ana, 'Ana');
   const outros: Ligacao[] = [];
   for (let i = 1; i <= quantos; i++) outros.push(await mesa.sentar(sala, `Pessoa ${i}`));

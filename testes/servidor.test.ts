@@ -60,6 +60,37 @@ test('serve a página e os módulos, com cabeçalhos de segurança', async () =>
   assert.equal((await fetch(`http://${base}/`, { method: 'POST' })).status, 405);
 });
 
+test('o que faz do jogo um aplicativo vai com o tipo e o prazo certos', async () => {
+  const ver = async (caminho: string) => {
+    const resposta = await fetch(`http://${base}/${caminho}`);
+    assert.equal(resposta.status, 200, caminho);
+    return [cabecalho(resposta, 'content-type'), cabecalho(resposta, 'cache-control')];
+  };
+  assert.deepEqual(await ver('app.webmanifest'), ['application/manifest+json', 'no-cache']);
+  // Guardado, este arquivo prenderia o aparelho na versão antiga do jogo.
+  assert.deepEqual(await ver('sw.js'), ['text/javascript; charset=utf-8', 'no-cache']);
+  const guarda = await (await fetch(`http://${base}/sw.js`)).text();
+  const [vocabulario] = existe(guarda.match(/ativos\/vocabulario-\w+\.bin/));
+  const [tipo, prazo] = await ver(vocabulario);
+  assert.equal(tipo, 'application/octet-stream');
+  assert.match(prazo, /immutable/);
+});
+
+test('uma página de outra versão é avisada, em vez de falar outra língua', async () => {
+  const conectar = (pagina: string) =>
+    new WebSocket(`ws://${base}/ws?${new URLSearchParams({ pagina })}`);
+  for (const outra of ['principal-ANTIGA12.js', '../index.html', 'constructor']) {
+    const [codigo] = (await once(conectar(outra), 'close')) as [number];
+    assert.equal(codigo, 4002, outra);
+  }
+  const desta = conectar(existe((await programa()).split('/').pop()));
+  await once(desta, 'open');
+  desta.send('{"tipo":"ping"}');
+  const [resposta] = (await once(desta, 'message')) as [Buffer];
+  assert.equal(String(resposta), '{"tipo":"pong"}');
+  desta.close();
+});
+
 test('quem só pergunta pela página recebe os cabeçalhos dela, sem o corpo', async () => {
   for (const [caminho, codigo] of [
     [await programa(), 200],

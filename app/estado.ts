@@ -32,6 +32,8 @@ export interface Estado {
   erro: { codigo: string; mensagem: string; vez: number } | null;
   /** Por que não está mais na sala. */
   fora: 'removido' | 'saiu' | 'fechada' | 'reinicio' | 'expirou' | null;
+  /** O código da sala que não esperou, enquanto ainda dá para entrar nela de novo. */
+  volta: string | null;
 }
 
 const SEM_RASCUNHO: Readonly<Rascunho> = Object.freeze({
@@ -53,6 +55,7 @@ export const ESTADO_INICIAL: Readonly<Estado> = Object.freeze({
   deslocamento: 0,
   erro: null,
   fora: null,
+  volta: null,
 });
 
 /** Muda quando abre uma fala nova. */
@@ -74,6 +77,7 @@ export function aplicar(estado: Estado, msg: MensagemServidor, agora: number): E
         saldo: msg.partida?.saldo ?? 0,
         deslocamento: agora - msg.agora,
         fora: null,
+        volta: null,
       };
     }
 

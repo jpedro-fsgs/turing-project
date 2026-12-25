@@ -1,6 +1,6 @@
 import { OPCOES, RITMOS } from '../../jogo/regras.ts';
 import { Alerta, Avatar, Chave, Icone, useFocoInicial } from '../componentes/basicos.tsx';
-import { Copiar } from '../componentes/copiar.tsx';
+import { Convite } from '../componentes/copiar.tsx';
 import { contar } from '../texto.ts';
 import { Reinicio } from './fim.tsx';
 import type { Config, JogadorNaSala, VistaSala } from '../../jogo/tipos.ts';
@@ -79,7 +79,7 @@ function segundos(ritmo: 'rapido' | 'normal' | 'calmo') {
   return `${RITMOS[ritmo].escrita / 1000} segundos antes do stream`;
 }
 
-export function TelaSala({ loja, soTreino }: { loja: Loja; soTreino?: string }) {
+export function TelaSala({ loja }: { loja: Loja }) {
   const { erro } = loja.jogo;
   const titulo = useFocoInicial();
   const sala = loja.jogo.sala as VistaSala;
@@ -99,18 +99,11 @@ export function TelaSala({ loja, soTreino }: { loja: Loja; soTreino?: string }) 
               </h1>
               <p class="apoio">
                 {comando
-                  ? `${soTreino ? 'Acerte' : 'Chame gente, acerte'} as regras e comece quando quiser`
+                  ? `${loja.aqui ? 'Acerte' : 'Chame gente, acerte'} as regras e comece quando quiser`
                   : `Esperando ${quem?.nome ?? 'alguém'} começar a partida`}
               </p>
             </div>
-            {!soTreino && (
-              <Copiar
-                texto={new URL(`?sala=${sala.codigo}`, document.baseURI).href}
-                botao="Copiar convite"
-                feito="Convite copiado"
-                aMao="Copie o endereço do convite"
-              />
-            )}
+            {!loja.aqui && <Convite codigo={sala.codigo} />}
           </header>
 
           <section aria-labelledby="titulo-gente">
@@ -140,7 +133,7 @@ export function TelaSala({ loja, soTreino }: { loja: Loja; soTreino?: string }) 
                     Adicionar jogador simulado
                   </button>
                 )}
-                {!soTreino && (
+                {!loja.aqui && (
                   <Chave
                     ligada={sala.trancada}
                     ajuda="Ninguém mais entra, e quem já está pode voltar"
@@ -157,11 +150,7 @@ export function TelaSala({ loja, soTreino }: { loja: Loja; soTreino?: string }) 
             <h2 id="titulo-regras" class="titulo-secao">
               Regras da partida
             </h2>
-            {comando ? (
-              <Ajustes sala={sala} loja={loja} soTreino={soTreino} />
-            ) : (
-              <Resumo sala={sala} />
-            )}
+            {comando ? <Ajustes sala={sala} loja={loja} /> : <Resumo sala={sala} />}
           </section>
 
           <Privacidade sala={sala} />
@@ -227,7 +216,7 @@ function Pessoa({
   );
 }
 
-function Ajustes({ sala, loja, soTreino }: { sala: VistaSala; loja: Loja; soTreino?: string }) {
+function Ajustes({ sala, loja }: { sala: VistaSala; loja: Loja }) {
   const mudar = (config: Partial<Config>) => loja.enviar({ tipo: 'config', config });
   return (
     <>
@@ -263,7 +252,7 @@ function Ajustes({ sala, loja, soTreino }: { sala: VistaSala; loja: Loja; soTrei
         <Chave ligada={sala.config.sugestoes} aoMudar={(sugestoes) => mudar({ sugestoes })}>
           Oferecer palavras de IA enquanto se escreve
         </Chave>
-        {!soTreino && (
+        {!loja.aqui && (
           <Chave
             ligada={sala.config.umPorNavegador}
             ajuda="Desligue se duas pessoas dividem o mesmo computador"

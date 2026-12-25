@@ -1,5 +1,36 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { deToque } from '../aparelho.ts';
 import { Icone, Toast } from './basicos.tsx';
+
+/** O convite da sala. No celular ele vai direto para o app de mensagem. */
+export function Convite({ codigo }: { codigo: string }) {
+  const [manda, setManda] = useState(() => 'share' in navigator && deToque());
+  const endereco = new URL(`?sala=${codigo}`, document.baseURI).href;
+  if (!manda) {
+    return (
+      <Copiar
+        texto={endereco}
+        botao="Copiar convite"
+        feito="Convite copiado"
+        aMao="Copie o endereço do convite"
+      />
+    );
+  }
+  const mandar = async () => {
+    try {
+      await navigator.share({ title: `Sala ${codigo} do Turing & Turning`, url: endereco });
+    } catch (erro) {
+      // Fechar a lista de apps também cai aqui, e não é defeito.
+      if ((erro as Error).name !== 'AbortError') setManda(false);
+    }
+  };
+  return (
+    <button type="button" class="av-btn av-btn--secundaria" onClick={() => void mandar()}>
+      <Icone nome="compartilhar" />
+      Mandar convite
+    </button>
+  );
+}
 
 /** Um botão que copia um texto e avisa que copiou. */
 export function Copiar({

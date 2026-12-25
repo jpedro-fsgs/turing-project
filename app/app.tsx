@@ -1,11 +1,14 @@
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
+import { useAlturaVisivel, useTelaAcesa } from './celular.ts';
 import { Marca, useFocoInicial } from './componentes/basicos.tsx';
 import { BotaoTema, Moldura } from './componentes/moldura.tsx';
 import { TelaFim } from './telas/fim.tsx';
 import { TelaInicio } from './telas/inicio.tsx';
 import { LateralDaPartida, TelaPartida } from './telas/partida.tsx';
 import { TelaSala } from './telas/sala.tsx';
+import { vestir } from './tema.ts';
+import type { Instalacao } from './instalacao.ts';
 import type { Loja } from './loja.ts';
 
 /** O que muda de uma casa para outra: o servidor de verdade ou a demonstração. */
@@ -16,6 +19,8 @@ interface Casa {
   memoria: { ler(chave: string): string | null; gravar(chave: string, valor: string): void };
   /** Sem ele, quem troca o tema é a casa. */
   tema?: 'escuro' | 'claro';
+  /** Sem ela, a página não tem como virar aplicativo. */
+  instalacao?: Instalacao;
   /** Na demonstração não há a quem convidar: diz quem joga como IA. */
   soTreino?: string;
 }
@@ -25,7 +30,7 @@ export function montar(raiz: Element, casa: Casa) {
   render(<App {...casa} />, raiz);
 }
 
-function App({ loja, convite, memoria, tema: temaInicial, soTreino }: Casa) {
+function App({ loja, convite, memoria, tema: temaInicial, instalacao, soTreino }: Casa) {
   const [, atualizar] = useState(0);
   const [tema, setTema] = useState(temaInicial ?? 'escuro');
   /** O placar que a pessoa já fechou, para voltar à sala. */
@@ -37,25 +42,29 @@ function App({ loja, convite, memoria, tema: temaInicial, soTreino }: Casa) {
     redesenhar();
     return largar;
   }, [loja]);
+  const { sala, partida, saldo, volta } = loja.jogo;
+  const acabou = partida?.fase === 'fim';
+  const jogando = partida !== null && !acabou;
   useAlturaVisivel();
+  useTelaAcesa(jogando);
 
   const trocarTema = () => {
     const novo = tema === 'escuro' ? 'claro' : 'escuro';
-    document.documentElement.dataset.theme = novo;
+    vestir(novo);
     memoria.gravar('tema', novo);
     setTema(novo);
   };
   const botaoTema = temaInicial && <BotaoTema tema={tema} trocarTema={trocarTema} />;
-  const { sala, partida, saldo } = loja.jogo;
 
   if (loja.rede === 'outra-aba') return <OutraAba loja={loja} />;
   if (!sala) {
-    if (loja.rede === 'religando') return <Voltando />;
+    if (loja.rede === 'religando') return <Voltando loja={loja} />;
     return (
       <TelaInicio
         loja={loja}
         botaoTema={botaoTema}
-        convite={convite}
+        convite={volta ?? convite}
+        instalacao={instalacao}
         soTreino={soTreino}
         nomeSalvo={memoria.ler('nome') ?? ''}
         salvarNome={(nome) => memoria.gravar('nome', nome)}
@@ -63,12 +72,10 @@ function App({ loja, convite, memoria, tema: temaInicial, soTreino }: Casa) {
     );
   }
 
-  const acabou = partida?.fase === 'fim';
-  const jogando = partida !== null && !acabou;
   const noPlacar = acabou && fechado !== partida.inicioEm;
   // Quem está na plateia sai sem perder nada.
   const joga = jogando && partida.papel !== 'plateia';
-  const aviso = soTreino
+  const aviso = loja.aqui
     ? 'O treino acaba aqui, sem placar.'
     : 'A partida segue sem você. Se voltar pelo convite, você entra na plateia.';
   return (
@@ -78,15 +85,7 @@ function App({ loja, convite, memoria, tema: temaInicial, soTreino }: Casa) {
       sair={joga ? 'Sair da partida' : 'Sair da sala'}
       aviso={joga ? aviso : undefined}
       lateral={
-        jogando && (
-          <LateralDaPartida
-            loja={loja}
-            sala={sala}
-            partida={partida}
-            saldo={saldo}
-            soTreino={soTreino}
-          />
-        )
+        jogando && <LateralDaPartida loja={loja} sala={sala} partida={partida} saldo={saldo} />
       }
     >
       {jogando ? (
@@ -94,23 +93,26 @@ function App({ loja, convite, memoria, tema: temaInicial, soTreino }: Casa) {
       ) : noPlacar ? (
         <TelaFim loja={loja} voltarASala={() => setFechado(partida.inicioEm)} />
       ) : (
-        <TelaSala loja={loja} soTreino={soTreino} />
+        <TelaSala loja={loja} />
       )}
     </Moldura>
   );
 }
 
 /** A página recarregou no meio de uma sala e está voltando para ela. */
-function Voltando() {
+function Voltando({ loja }: { loja: Loja }) {
   return (
-    <div class="av-app av-varredura espera" aria-busy="true">
+    <main class="av-app av-varredura espera" aria-busy="true">
       <div class="av-topo__marca">
         <Marca />
       </div>
       <p class="apoio" role="status">
-        Voltando para a sala
+        {navigator.onLine ? 'Voltando para a sala' : 'Sem internet para voltar à sala'}
       </p>
-    </div>
+      <button type="button" class="av-btn av-btn--fantasma" onClick={() => loja.sair()}>
+        Sair da sala
+      </button>
+    </main>
   );
 }
 
@@ -134,26 +136,4 @@ function OutraAba({ loja }: { loja: Loja }) {
       </button>
     </main>
   );
-}
-
-/**
- * No celular o teclado cobre a página sem mudar a altura dela. Esta conta deixa
- * o app do tamanho do que se vê, com o campo de escrita logo acima do teclado.
- */
-function useAlturaVisivel() {
-  useEffect(() => {
-    const visor = window.visualViewport;
-    if (!visor) return;
-    const medir = () => {
-      // Com zoom a conta não vale: a pessoa está vendo um pedaço de propósito.
-      if (visor.scale > 1.01) return;
-      const raiz = document.documentElement;
-      raiz.style.setProperty('--altura', `${visor.height}px`);
-      raiz.toggleAttribute('data-baixa', visor.height < 480);
-      window.scrollTo(0, 0);
-    };
-    medir();
-    visor.addEventListener('resize', medir);
-    return () => visor.removeEventListener('resize', medir);
-  }, []);
 }

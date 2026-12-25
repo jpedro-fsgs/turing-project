@@ -234,15 +234,12 @@ function Espelho({ rascunho, correndo }: { rascunho: Rascunho; correndo: boolean
   const tokens = marcas.map((fim, i) => texto.slice(marcas[i - 1] ?? 0, fim));
   return (
     <div class="espelho" aria-hidden="true">
-      {perseguindo && marcas.length === 0 && <span class="token--cabeca" />}
       {tokens.map((t, i) => (
-        <span
-          key={i}
-          class={`token ${perseguindo && i === tokens.length - 1 ? 'token--cabeca' : ''}`}
-        >
+        <span key={i} class="token">
           {t}
         </span>
       ))}
+      {perseguindo && <span class="cabeca" />}
       {texto.slice(publicado)}
       {'\u200b'}
     </div>

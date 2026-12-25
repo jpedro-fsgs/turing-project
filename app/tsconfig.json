@@ -8,5 +8,7 @@
     "jsx": "react-jsx",
     "jsxImportSource": "preact"
   },
-  "include": [".", "../jogo"]
+  "include": [".", "../jogo"],
+  // O service worker tem o dele.
+  "exclude": ["sw"]
 }

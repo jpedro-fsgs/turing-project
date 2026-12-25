@@ -2,7 +2,18 @@
 // das mensagens são conferidos nos testes de cada tela.
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { campo, dizer, falar, jogar, mensagens, votar } from './jogadas.ts';
+import {
+  CELULAR,
+  NO_SAFARI,
+  campo,
+  dizer,
+  envelhecer,
+  falar,
+  jogar,
+  mensagens,
+  oferecerInstalacao,
+  votar,
+} from './jogadas.ts';
 import { expect, test } from './mesa.ts';
 import type { AxeResults, RunOptions } from 'axe-core';
 import type { Page } from 'playwright/test';
@@ -47,6 +58,28 @@ test('a tela inicial, com e sem erro', async ({ mesa }) => {
   await conferir(aba, 'sala inexistente');
   await aba.goto(mesa.endereco);
   await conferir(aba, 'início');
+});
+
+test('o que só aparece no celular', async ({ mesa }) => {
+  const android = await mesa.abrir('', CELULAR);
+  await oferecerInstalacao(android);
+  await android.getByRole('button', { name: 'Instalar' }).waitFor();
+  await conferir(android, 'convite para instalar');
+  await android.context().setOffline(true);
+  await android.getByText('Sem internet', { exact: true }).waitFor();
+  await conferir(android, 'sem internet');
+  await android.context().setOffline(false);
+
+  const iphone = await mesa.abrir('', CELULAR, NO_SAFARI);
+  await iphone.getByRole('button', { name: 'Ver como' }).click();
+  await conferir(iphone, 'como instalar no iPhone');
+
+  const velha = await mesa.abrir('', CELULAR);
+  await envelhecer(velha);
+  await velha.getByLabel('Seu apelido').fill('Ana');
+  await velha.getByRole('button', { name: 'Criar sala' }).click();
+  await velha.getByRole('button', { name: 'Atualizar agora' }).waitFor();
+  await conferir(velha, 'jogo atualizado');
 });
 
 test('a sala, para quem manda e para quem espera', async ({ mesa }) => {

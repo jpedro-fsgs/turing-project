@@ -13,13 +13,13 @@ import { relogioReal } from '../jogo/relogio.ts';
 import { sorteioSeguro } from '../jogo/sorteio.ts';
 import { criarTokenizador } from '../jogo/tokenizador.ts';
 import { montar } from './app.tsx';
+import { abrirQuandoDer } from './espera.ts';
 import { criarCanalLocal } from './local.ts';
 import { Loja } from './loja.ts';
 import { criarMemoria } from './memoria.ts';
 import { buscarVocabulario } from './vocabulario.ts';
 import type { Cerebro, InfoIA } from '../jogo/tipos.ts';
 import type { Perguntar } from '../jogo/cerebro-modelo.ts';
-import type { Avisos, Canal } from './loja.ts';
 
 interface Opcoes {
   signal?: AbortSignal;
@@ -89,7 +89,7 @@ const perguntarPor =
     return { dados, modelo: ia.modelo };
   };
 
-/** Tudo de que uma sala precisa para funcionar nesta página. */
+/** Tudo de que uma sala precisa para funcionar nesta página: o vocabulário e a licença. */
 async function preparar() {
   const [vocabulario, sample] = await Promise.all([buscarVocabulario(), pedirClaude()]);
   ia.modelo = sample && 'claude';
@@ -101,7 +101,7 @@ async function preparar() {
     },
   };
   const modelo = sample && { perguntar: perguntarPor(sample), sorteio };
-  return {
+  return criarCanalLocal({
     relogio: relogioReal,
     sorteio,
     tokenizador: criarTokenizador(vocabulario),
@@ -110,29 +110,7 @@ async function preparar() {
       modelo ? comReserva({ principal: criarCerebroDeModelo(modelo), reserva, ...casa }) : reserva,
     criarElenco: () =>
       modelo ? elencoComPrazo({ principal: criarElencoDeModelo(modelo), ...casa }) : null,
-  };
-}
-
-/**
- * O canal da página só existe depois do vocabulário e da licença. Até lá, a loja
- * vê uma conexão que ainda não abriu.
- */
-function abrirCanal(avisos: Avisos): Canal {
-  let canal: Canal | null = null;
-  let desistiu = false;
-  preparar().then(
-    (casa) => {
-      if (!desistiu) canal = criarCanalLocal(casa)(avisos);
-    },
-    () => avisos.aoFechar(1006),
-  );
-  return {
-    enviar: (msg) => canal?.enviar(msg),
-    fechar() {
-      desistiu = true;
-      canal?.fechar();
-    },
-  };
+  });
 }
 
 // Começa a vir já, enquanto a pessoa lê as regras. Quem avisa da falha é o `preparar`.
@@ -146,7 +124,7 @@ function comecar(guardado: Guardado | null | undefined) {
   if (guardado?.nome) memoria.gravar('nome', guardado.nome);
   montar(document.querySelector('#app') as Element, {
     loja: new Loja({
-      abrirCanal,
+      abrirCanal: (avisos) => abrirQuandoDer(preparar, avisos),
       guarda: { ler: () => null, gravar() {}, cadeira: () => undefined },
     }),
     memoria,

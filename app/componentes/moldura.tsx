@@ -43,28 +43,35 @@ export function Moldura({
   lateral?: ComponentChildren;
   children: ComponentChildren;
 }) {
-  // null: ninguém mexeu na gaveta ainda, e ela não tem de onde deslizar.
-  const [mexida, setAberta] = useState<boolean | null>(null);
-  const aberta = mexida === true;
+  const { sala, partida } = loja.jogo;
+  const tela = partida ? (partida.fase === 'fim' ? 'placar' : 'partida') : 'sala';
+  /** A tela em que a gaveta foi aberta. null: ninguém mexeu nela, nem há de onde deslizar. */
+  const [mexida, setMexida] = useState<typeof tela | 'nenhuma' | null>(null);
+  // Se a tela por baixo muda, a gaveta sai da frente dela.
+  const aberta = mexida === tela;
   const [saindo, setSaindo] = useState(false);
   const botao = useRef<HTMLButtonElement>(null);
   const barra = useRef<HTMLElement>(null);
-  const { sala, partida } = loja.jogo;
 
   const fechar = () => {
-    setAberta(false);
+    setMexida('nenhuma');
     botao.current?.focus();
   };
+  useEffect(() => setMexida((antes) => antes && (antes === tela ? antes : 'nenhuma')), [tela]);
   useEffect(() => {
     if (!aberta) return;
     barra.current?.focus();
-    const aoTeclar = (e: KeyboardEvent) => e.key === 'Escape' && fechar();
+    // Onde existe, o vigia junta o Esc e o gesto de voltar do Android, que sairia do jogo.
+    const vigia = 'CloseWatcher' in window ? new CloseWatcher() : null;
+    vigia?.addEventListener('close', fechar);
+    const aoTeclar = (e: KeyboardEvent) => e.key === 'Escape' && !vigia && fechar();
     // Numa tela larga a barra fica sempre à vista e não há gaveta para fechar.
     const larga = matchMedia('(min-width: 768px)');
-    const aoAlargar = () => setAberta(false);
+    const aoAlargar = () => setMexida('nenhuma');
     document.addEventListener('keydown', aoTeclar);
     larga.addEventListener('change', aoAlargar);
     return () => {
+      vigia?.destroy();
       document.removeEventListener('keydown', aoTeclar);
       larga.removeEventListener('change', aoAlargar);
     };
@@ -81,7 +88,7 @@ export function Moldura({
           aria-label="Abrir menu"
           aria-expanded={aberta}
           aria-controls="lateral"
-          onClick={() => setAberta(true)}
+          onClick={() => setMexida(tela)}
         >
           <Icone nome="menu" />
         </button>
@@ -144,7 +151,7 @@ export function Moldura({
         <span class="av-status__chip">[jp]</span>
         <span class="av-status__seg">
           <span class={`av-ponto ${ligada ? '' : 'av-ponto--neutro'}`} />
-          <strong>{ligada ? 'conectado' : 'reconectando'}</strong>
+          <strong>{loja.aqui ? 'neste aparelho' : ligada ? 'conectado' : 'reconectando'}</strong>
         </span>
         <span class="av-status__seg">
           sala <strong>{sala?.codigo}</strong>

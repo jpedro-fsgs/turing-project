@@ -130,7 +130,8 @@ export async function subir(
     const recusar = (motivo: string) =>
       socket.end(`HTTP/1.1 ${motivo}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
 
-    if (req.url?.split('?')[0] !== '/ws') return recusar('404 Not Found');
+    const [caminho, busca] = (req.url ?? '').split('?');
+    if (caminho !== '/ws') return recusar('404 Not Found');
     if (!origemAceita(req, config.enderecoPublico)) {
       const { origin = '', host } = req.headers;
       if (!estranhas.has(origin) && estranhas.size < 50) {
@@ -152,6 +153,11 @@ export async function subir(
       ws.on('pong', () => vivos.add(ws));
       // O mesmo vale para um quadro malformado. O 'close' vem em seguida.
       ws.on('error', () => {});
+      const pagina = new URLSearchParams(busca).get('pagina');
+      if (pagina && !site.tem(`/ativos/${pagina}`)) {
+        ws.close(4002, 'a página é de outra versão');
+        return;
+      }
       salas.atender(ws, endereco);
     });
   });
